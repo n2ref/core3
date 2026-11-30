@@ -99,6 +99,8 @@ class Users extends Common {
      * @return int
      * @throws HttpException
      * @throws Exception
+     * @throws \SodiumException
+     * @throws \Throwable
      */
     public function create(array $data): int {
 
@@ -124,7 +126,7 @@ class Users extends Common {
             throw new Exception($this->_("Пользователь с таким email уже существует"));
         }
 
-        $data['pass'] = Tools::passSalt(md5($data['pass']));
+        $data['pass'] = Tools::passSalt($data['pass']);
 
         $this->db->beginTransaction();
         try {

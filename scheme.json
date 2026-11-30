@@ -2,15 +2,31 @@
     "openapi": "3.0.0",
     "info": {
         "title": "Rowan REST API",
-        "version": "1.0.0",
-        "description": "REST API методы системы Rowan"
+        "version": "1.1.0",
+        "description": "REST API методы системы Rowan. Маршруты соответствуют Rowan\\Sys\\Kernel::getHandlerResponse(). Защищённые маршруты регистрируются только при успешной авторизации по токену и требуют заголовок Access-Token либо cookie Core-Access-Token."
     },
+    "servers": [
+        {
+            "url": "/"
+        }
+    ],
+    "tags": [
+        { "name": "Аутентификация" },
+        { "name": "Регистрация" },
+        { "name": "Восстановление пароля" },
+        { "name": "Конфигурация" },
+        { "name": "Кабинет" },
+        { "name": "Пользователь" },
+        { "name": "Логирование" },
+        { "name": "API" },
+        { "name": "Модули" }
+    ],
     "paths": {
         "/sys/auth/login": {
             "post": {
                 "tags": ["Аутентификация"],
                 "summary": "Авторизация по логину или email",
-                "description": "Авторизация пользователя по логину или email",
+                "description": "Авторизация пользователя по логину или email. При успехе создаётся сессия и возвращается пара токенов.",
                 "operationId": "sysAuthLogin",
                 "requestBody": {
                     "description": "Данные для входа",
@@ -19,6 +35,7 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
+                                "required": ["login", "password", "fp"],
                                 "properties": {
                                     "login": {
                                         "type": "string",
@@ -30,7 +47,7 @@
                                     },
                                     "fp": {
                                         "type": "string",
-                                        "description": "Фingerprint для защиты от ботов"
+                                        "description": "Fingerprint для защиты от ботов"
                                     }
                                 }
                             }
@@ -43,23 +60,23 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "refresh_token": {
-                                            "type": "string",
-                                            "description": "Токен обновления"
-                                        },
-                                        "access_token": {
-                                            "type": "string",
-                                            "description": "Токен доступа"
-                                        }
-                                    }
+                                    "$ref": "#/components/schemas/Tokens"
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "Некорректные данные",
+                        "description": "Некорректные данные, пользователь не найден, деактивирован или неверный пароль",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -75,7 +92,7 @@
             "post": {
                 "tags": ["Аутентификация"],
                 "summary": "Обновление токенов",
-                "description": "Обновление токенов доступа и обновления",
+                "description": "Обновление токенов доступа и обновления по refresh-токену и fingerprint.",
                 "operationId": "sysAuthRefresh",
                 "requestBody": {
                     "description": "Данные для обновления токена",
@@ -84,6 +101,7 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
+                                "required": ["refresh_token", "fp"],
                                 "properties": {
                                     "refresh_token": {
                                         "type": "string",
@@ -91,7 +109,7 @@
                                     },
                                     "fp": {
                                         "type": "string",
-                                        "description": "Фingerprint для защиты от ботов"
+                                        "description": "Fingerprint для защиты от ботов"
                                     }
                                 }
                             }
@@ -104,17 +122,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "refresh_token": {
-                                            "type": "string",
-                                            "description": "Новый токен обновления"
-                                        },
-                                        "access_token": {
-                                            "type": "string",
-                                            "description": "Новый токен доступа"
-                                        }
-                                    }
+                                    "$ref": "#/components/schemas/Tokens"
                                 }
                             }
                         }
@@ -130,7 +138,17 @@
                         }
                     },
                     "403": {
-                        "description": "Неверный токен",
+                        "description": "Невалидный токен, несовпадение fingerprint, неактивная или истёкшая сессия",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -146,7 +164,7 @@
             "post": {
                 "tags": ["Регистрация"],
                 "summary": "Регистрация с помощью email",
-                "description": "Регистрация нового пользователя по email",
+                "description": "Завершение регистрации нового пользователя по email с проверочным кодом.",
                 "operationId": "sysRegistrationEmail",
                 "requestBody": {
                     "required": true,
@@ -154,18 +172,28 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
+                                "required": ["email", "login", "password", "fp"],
                                 "properties": {
                                     "email": {
                                         "type": "string",
+                                        "format": "email",
                                         "description": "Email пользователя"
+                                    },
+                                    "login": {
+                                        "type": "string",
+                                        "description": "Логин пользователя"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "description": "Имя пользователя"
                                     },
                                     "lname": {
                                         "type": "string",
-                                        "description": "Фамилия"
+                                        "description": "Фамилия пользователя"
                                     },
                                     "code": {
                                         "type": "string",
-                                        "description": "Код подтверждения"
+                                        "description": "Код подтверждения, полученный по email"
                                     },
                                     "password": {
                                         "type": "string",
@@ -173,7 +201,7 @@
                                     },
                                     "fp": {
                                         "type": "string",
-                                        "description": "Фingerprint для защиты от ботов"
+                                        "description": "Fingerprint для защиты от ботов"
                                     }
                                 }
                             }
@@ -186,23 +214,23 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "refresh_token": {
-                                            "type": "string",
-                                            "description": "Токен обновления"
-                                        },
-                                        "access_token": {
-                                            "type": "string",
-                                            "description": "Токен доступа"
-                                        }
-                                    }
+                                    "$ref": "#/components/schemas/Tokens"
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "Некорректные данные",
+                        "description": "Некорректные данные, email уже занят, неверный или истёкший код",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -218,7 +246,7 @@
             "post": {
                 "tags": ["Регистрация"],
                 "summary": "Проверка email для регистрации",
-                "description": "Проверка наличия email для регистрации",
+                "description": "Проверка email и отправка проверочного кода.",
                 "operationId": "sysRegistrationEmailCheck",
                 "requestBody": {
                     "required": true,
@@ -226,10 +254,16 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
+                                "required": ["email"],
                                 "properties": {
                                     "email": {
                                         "type": "string",
+                                        "format": "email",
                                         "description": "Email для проверки"
+                                    },
+                                    "fp": {
+                                        "type": "string",
+                                        "description": "Fingerprint для защиты от ботов"
                                     }
                                 }
                             }
@@ -238,23 +272,24 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Email доступен для регистрации",
+                        "description": "Результат проверки email",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
+                                    "required": ["available"],
                                     "properties": {
                                         "available": {
                                             "type": "boolean",
-                                            "description": "Доступен ли email для регистрации"
+                                            "description": "true — email свободен и код отправлен, false — email уже занят"
                                         }
                                     }
                                 }
                             }
                         }
                     },
-                    "400": {
-                        "description": "Некорректные данные",
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -270,7 +305,7 @@
             "post": {
                 "tags": ["Восстановление пароля"],
                 "summary": "Восстановление пароля",
-                "description": "Запрос на восстановление пароля по email",
+                "description": "Запрос на восстановление пароля по email.",
                 "operationId": "sysRestore",
                 "requestBody": {
                     "required": true,
@@ -278,14 +313,16 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
+                                "required": ["email"],
                                 "properties": {
                                     "email": {
                                         "type": "string",
+                                        "format": "email",
                                         "description": "Email пользователя"
                                     },
                                     "fp": {
                                         "type": "string",
-                                        "description": "Фingerprint для защиты от ботов"
+                                        "description": "Fingerprint для защиты от ботов"
                                     }
                                 }
                             }
@@ -294,23 +331,24 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Запрос на восстановление отправлен",
+                        "description": "Запрос обработан",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
+                                    "required": ["message"],
                                     "properties": {
                                         "message": {
                                             "type": "string",
-                                            "description": "Сообщение о статусе запроса"
+                                            "description": "Сообщение о результате"
                                         }
                                     }
                                 }
                             }
                         }
                     },
-                    "400": {
-                        "description": "Некорректные данные",
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -325,8 +363,8 @@
         "/sys/restore/check": {
             "post": {
                 "tags": ["Восстановление пароля"],
-                "summary": "Проверка восстановления пароля",
-                "description": "Проверка статуса запроса на восстановление пароля",
+                "summary": "Проверка кода восстановления пароля",
+                "description": "Проверка проверочного кода и установка нового пароля.",
                 "operationId": "sysRestoreCheck",
                 "requestBody": {
                     "required": true,
@@ -334,10 +372,24 @@
                         "application/json": {
                             "schema": {
                                 "type": "object",
+                                "required": ["email", "code", "password"],
                                 "properties": {
                                     "email": {
                                         "type": "string",
+                                        "format": "email",
                                         "description": "Email пользователя"
+                                    },
+                                    "code": {
+                                        "type": "string",
+                                        "description": "Проверочный код"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "description": "Новый пароль"
+                                    },
+                                    "fp": {
+                                        "type": "string",
+                                        "description": "Fingerprint для защиты от ботов"
                                     }
                                 }
                             }
@@ -346,23 +398,24 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Статус восстановления пароля",
+                        "description": "Пароль изменён",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
+                                    "required": ["message"],
                                     "properties": {
-                                        "status": {
+                                        "message": {
                                             "type": "string",
-                                            "description": "Статус восстановления"
+                                            "description": "Сообщение о результате"
                                         }
                                     }
                                 }
                             }
                         }
                     },
-                    "400": {
-                        "description": "Некорректные данные",
+                    "500": {
+                        "description": "Внутренняя ошибка сервера",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -378,7 +431,7 @@
             "get": {
                 "tags": ["Конфигурация"],
                 "summary": "Получение конфигурации системы",
-                "description": "Получение текущей конфигурации системы",
+                "description": "Публичный метод. Возвращает основные параметры конфигурации системы.",
                 "operationId": "sysConf",
                 "responses": {
                     "200": {
@@ -386,8 +439,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "description": "Конфигурация системы"
+                                    "$ref": "#/components/schemas/Conf"
                                 }
                             }
                         }
@@ -399,13 +451,13 @@
             "get": {
                 "tags": ["API"],
                 "summary": "Обработка API запросов",
-                "description": "Обработка запросов к API модулей",
+                "description": "Обработка GET-запросов к API модулей по пути /api/... В текущей реализации возвращает пустой объект (заглушка).",
                 "operationId": "processApi",
                 "parameters": [
                     {
-                        "name": "Access-token",
-                        "in": "header",
-                        "description": "Токен доступа",
+                        "name": "path",
+                        "in": "path",
+                        "description": "Остаток пути после /api/",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -418,27 +470,8 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Не авторизован",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Нет доступа",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "type": "object",
+                                    "description": "Пустой объект"
                                 }
                             }
                         }
@@ -450,8 +483,12 @@
             "put": {
                 "tags": ["Аутентификация"],
                 "summary": "Выйти из системы",
-                "description": "Обратная авторизация пользователя",
+                "description": "Деактивирует текущую сессию пользователя.",
                 "operationId": "sysAuthLogout",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
                 "responses": {
                     "200": {
                         "description": "Успешный выход",
@@ -459,18 +496,13 @@
                             "application/json": {
                                 "schema": {
                                     "type": "object",
-                                    "properties": {
-                                        "message": {
-                                            "type": "string",
-                                            "description": "Сообщение о выходе"
-                                        }
-                                    }
+                                    "description": "Пустой объект"
                                 }
                             }
                         }
                     },
-                    "401": {
-                        "description": "Не авторизован",
+                    "403": {
+                        "description": "Не авторизован (маршрут недоступен без токена)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -486,32 +518,25 @@
             "get": {
                 "tags": ["Кабинет"],
                 "summary": "Получение данных кабинета",
-                "description": "Получение данных личного кабинета пользователя",
+                "description": "Возвращает данные пользователя, конфигурацию системы и доступные модули с разделами.",
                 "operationId": "sysCabinet",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
                 "responses": {
                     "200": {
                         "description": "Успешное получение данных кабинета",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "description": "Данные личного кабинета"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Не авторизован",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
+                                    "$ref": "#/components/schemas/Cabinet"
                                 }
                             }
                         }
                     },
                     "403": {
-                        "description": "Нет доступа",
+                        "description": "Не авторизован (маршрут недоступен без токена)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -526,24 +551,21 @@
         "/sys/error": {
             "post": {
                 "tags": ["Логирование"],
-                "summary": "Логирование ошибок",
-                "description": "Отправка ошибки в систему логирования",
+                "summary": "Логирование ошибок клиента",
+                "description": "Принимает массив ошибок клиента (до 100 штук) и пишет их в лог системы.",
                 "operationId": "sysError",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "message": {
-                                        "type": "string",
-                                        "description": "Сообщение об ошибке"
-                                    },
-                                    "trace": {
-                                        "type": "array",
-                                        "description": "Стек вызовов"
-                                    }
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/ClientError"
                                 }
                             }
                         }
@@ -551,17 +573,22 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Ошибка записана",
+                        "description": "Ошибки обработаны",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string",
+                                    "description": "Пустое тело ответа"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован (маршрут недоступен без токена)",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "status": {
-                                            "type": "string",
-                                            "description": "Статус записи"
-                                        }
-                                    }
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -573,8 +600,12 @@
             "get": {
                 "tags": ["Кабинет"],
                 "summary": "Получение главной страницы",
-                "description": "Получение данных главной страницы кабинета",
+                "description": "Вызывает init() контроллера модуля home. Структура ответа определяется модулем home.",
                 "operationId": "sysHome",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
                 "responses": {
                     "200": {
                         "description": "Успешное получение главной страницы",
@@ -582,13 +613,13 @@
                             "application/json": {
                                 "schema": {
                                     "type": "object",
-                                    "description": "Данные главной страницы"
+                                    "description": "Данные главной страницы, определяются модулем home"
                                 }
                             }
                         }
                     },
-                    "401": {
-                        "description": "Не авторизован",
+                    "403": {
+                        "description": "Не авторизован (маршрут недоступен без токена)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -597,8 +628,8 @@
                             }
                         }
                     },
-                    "403": {
-                        "description": "Нет доступа",
+                    "500": {
+                        "description": "Модуль home сломан или не найден",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -614,8 +645,12 @@
             "get": {
                 "tags": ["Пользователь"],
                 "summary": "Получение аватара пользователя",
-                "description": "Получение аватара пользователя по ID",
+                "description": "Возвращает файл аватара пользователя. Поддерживает кэширование через ETag и ответ 304. Для аватара по умолчанию возвращается изображение из системы.",
                 "operationId": "sysUserAvatar",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
                 "parameters": [
                     {
                         "name": "id",
@@ -625,27 +660,52 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "name": "If-None-Match",
+                        "in": "header",
+                        "description": "Значение ETag для проверки актуальности кэша",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Успешное получение аватара",
+                        "description": "Файл аватара",
                         "content": {
-                            "application/json": {
+                            "image/png": {
                                 "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "avatar": {
-                                            "type": "string",
-                                            "description": "URL аватара"
-                                        }
-                                    }
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/gif": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/webp": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         }
                     },
-                    "401": {
-                        "description": "Не авторизован",
+                    "304": {
+                        "description": "Аватар не изменился (ETag совпал)"
+                    },
+                    "400": {
+                        "description": "Не указан ID или пользователь не найден",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -655,7 +715,17 @@
                         }
                     },
                     "403": {
-                        "description": "Нет доступа",
+                        "description": "Не авторизован (маршрут недоступен без токена)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Файл аватара не найден или не является изображением",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -671,8 +741,12 @@
             "get": {
                 "tags": ["Модули"],
                 "summary": "Инициализация модуля",
-                "description": "Инициализация модуля по имени",
+                "description": "Вызывает init() контроллера модуля. Требуется привилегия access к модулю.",
                 "operationId": "getModInit",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
                 "parameters": [
                     {
                         "name": "module",
@@ -681,7 +755,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "[a-z0-9_]+"
+                            "pattern": "^[a-z0-9_]+$"
                         }
                     }
                 ],
@@ -692,13 +766,23 @@
                             "application/json": {
                                 "schema": {
                                     "type": "object",
-                                    "description": "Данные инициализации модуля"
+                                    "description": "Данные инициализации модуля, определяются модулем"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа к модулю",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
                     },
                     "404": {
-                        "description": "Модуль не найден",
+                        "description": "Модуль или метод init не найден",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -711,11 +795,15 @@
             }
         },
         "/{module}/{section}": {
-            "any": {
+            "get": {
                 "tags": ["Модули"],
                 "summary": "Обработка секции модуля",
-                "description": "Обработка запроса к секции модуля",
+                "description": "Вызывает метод section<Section>() контроллера модуля. Требуются привилегии access к модулю и его разделу. Допускается любой HTTP-метод (get, post, put, patch, delete, options).",
                 "operationId": "getModSection",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
                 "parameters": [
                     {
                         "name": "module",
@@ -724,7 +812,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "[a-z0-9_]+"
+                            "pattern": "^[a-z0-9_]+$"
                         }
                     },
                     {
@@ -734,14 +822,397 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "[a-z0-9_]+"
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка секции",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "description": "Данные раздела модуля, определяются модулем"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа к модулю/разделу",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Метод раздела не найден",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля (POST)",
+                "description": "Аналог GET-запроса к секции модуля.",
+                "operationId": "getModSectionPost",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "description": "Название модуля",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "description": "Название раздела",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка секции",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Метод раздела не найден",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля (PUT)",
+                "operationId": "getModSectionPut",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "description": "Название модуля",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "description": "Название раздела",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка секции",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Метод раздела не найден",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля (PATCH)",
+                "operationId": "getModSectionPatch",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "description": "Название модуля",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "description": "Название раздела",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка секции",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Метод раздела не найден",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля (DELETE)",
+                "operationId": "getModSectionDelete",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "description": "Название модуля",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "description": "Название раздела",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка секции",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Метод раздела не найден",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "options": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля (OPTIONS)",
+                "operationId": "getModSectionOptions",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "description": "Название модуля",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "description": "Название раздела",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка секции",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Метод раздела не найден",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/{module}/{section}/{mod_query}": {
+            "get": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля с дополнительным путём",
+                "description": "Тот же обработчик секции модуля (getModSection), но с дополнительным сегментом пути mod_query. Поддерживается любой HTTP-метод.",
+                "operationId": "getModSectionPath",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "description": "Название модуля",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "description": "Название раздела",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
                         }
                     },
                     {
                         "name": "mod_query",
                         "in": "path",
-                        "description": "Запросные параметры",
-                        "required": false,
+                        "description": "Дополнительный путь после раздела",
+                        "required": true,
                         "schema": {
                             "type": "string"
                         }
@@ -753,14 +1224,13 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "description": "Данные секции модуля"
+                                    "type": "object"
                                 }
                             }
                         }
                     },
-                    "401": {
-                        "description": "Не авторизован",
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -769,8 +1239,303 @@
                             }
                         }
                     },
+                    "404": {
+                        "description": "Метод раздела не найден",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля с дополнительным путём (POST)",
+                "operationId": "getModSectionPathPost",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "mod_query",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
                     "403": {
-                        "description": "Нет доступа",
+                        "description": "Не авторизован или нет доступа",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля с дополнительным путём (PUT)",
+                "operationId": "getModSectionPathPut",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "mod_query",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля с дополнительным путём (PATCH)",
+                "operationId": "getModSectionPathPatch",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "mod_query",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля с дополнительным путём (DELETE)",
+                "operationId": "getModSectionPathDelete",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "mod_query",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "options": {
+                "tags": ["Модули"],
+                "summary": "Обработка секции модуля с дополнительным путём (OPTIONS)",
+                "operationId": "getModSectionPathOptions",
+                "security": [
+                    { "AccessTokenHeader": [] },
+                    { "AccessTokenCookie": [] }
+                ],
+                "parameters": [
+                    {
+                        "name": "module",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$"
+                        }
+                    },
+                    {
+                        "name": "mod_query",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Успешная обработка",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Не авторизован или нет доступа",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -784,17 +1549,159 @@
         }
     },
     "components": {
+        "securitySchemes": {
+            "AccessTokenHeader": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "Access-Token",
+                "description": "Access-токен, полученный при авторизации"
+            },
+            "AccessTokenCookie": {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "Core-Access-Token",
+                "description": "Access-токен в cookie (альтернатива заголовку)"
+            }
+        },
         "schemas": {
             "Error": {
                 "type": "object",
+                "required": ["error_code", "error_message"],
                 "properties": {
-                    "code": {
-                        "type": "integer",
-                        "description": "Код ошибки"
+                    "error_code": {
+                        "type": "string",
+                        "description": "Символьный код ошибки"
                     },
-                    "message": {
+                    "error_message": {
                         "type": "string",
                         "description": "Сообщение об ошибке"
+                    },
+                    "error_trace": {
+                        "type": "array",
+                        "description": "Стек вызовов (только при включённой отладке)"
+                    }
+                }
+            },
+            "Tokens": {
+                "type": "object",
+                "required": ["refresh_token", "access_token"],
+                "properties": {
+                    "refresh_token": {
+                        "type": "string",
+                        "description": "Токен обновления"
+                    },
+                    "access_token": {
+                        "type": "string",
+                        "description": "Токен доступа"
+                    }
+                }
+            },
+            "Conf": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Название системы"
+                    },
+                    "logo": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Логотип системы"
+                    },
+                    "lang": {
+                        "type": "string",
+                        "description": "Язык системы"
+                    },
+                    "theme": {
+                        "type": "object",
+                        "description": "Настройки темы"
+                    }
+                }
+            },
+            "Cabinet": {
+                "type": "object",
+                "properties": {
+                    "user": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "description": "ID пользователя"
+                            },
+                            "name": {
+                                "type": "string",
+                                "description": "Имя пользователя"
+                            },
+                            "login": {
+                                "type": "string",
+                                "description": "Логин пользователя"
+                            },
+                            "avatar": {
+                                "type": "string",
+                                "description": "Путь до аватара пользователя"
+                            }
+                        }
+                    },
+                    "system": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": "Название системы"
+                            },
+                            "conf": {
+                                "$ref": "#/components/schemas/Conf"
+                            }
+                        }
+                    },
+                    "modules": {
+                        "type": "array",
+                        "description": "Доступные пользователю модули с разделами",
+                        "items": {
+                            "$ref": "#/components/schemas/Module"
+                        }
+                    }
+                }
+            },
+            "Module": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Название модуля"
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "Заголовок модуля"
+                    },
+                    "sections": {
+                        "type": "object",
+                        "description": "Доступные разделы модуля"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "ClientError": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "description": "URL страницы, где произошла ошибка"
+                    },
+                    "error": {
+                        "type": "string",
+                        "description": "Текст ошибки"
+                    },
+                    "client": {
+                        "type": "string",
+                        "description": "Информация о клиенте"
+                    },
+                    "level": {
+                        "type": "string",
+                        "enum": ["error", "warning", "info"],
+                        "default": "error",
+                        "description": "Уровень логирования"
                     }
                 }
             }

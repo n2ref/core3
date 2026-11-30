@@ -3,6 +3,7 @@ namespace Rowan\Admin\Models;
 use Rowan\Classes\Common;
 use Rowan\Admin;
 use Laminas\Db\Sql\Select;
+use Rowan\Exceptions\Exception;
 
 
 /**
@@ -13,6 +14,7 @@ class Roles extends Common {
     /**
      * @return array
      * @throws \Rowan\Exceptions\DbException
+     * @throws Exception
      */
     public function getModulesPrivileges(): array {
 
@@ -31,7 +33,7 @@ class Roles extends Common {
         ];
 
         foreach ($modules as $module) {
-            $modules_info = $this->getModuleInfoFromFile($module->name);
+            $modules_info = $this->getModuleManifest($module->name);
 
             $privileges     = $default_privileges;
             $mod_privileges = ! empty($modules_info) && ! empty($modules_info['privileges']) && is_array($modules_info['privileges'])
@@ -54,11 +56,11 @@ class Roles extends Common {
 
                     $privileges     = $default_privileges;
                     $mod_privileges = ! empty($modules_info) &&
-                    ! empty($modules_info['sections']) &&
-                    ! empty($modules_info['sections'][$section->name]) &&
-                    ! empty($modules_info['sections'][$section->name]) &&
-                    ! empty($modules_info['sections'][$section->name]['privileges']) &&
-                    is_array($modules_info['sections']['privileges'])
+                                      ! empty($modules_info['sections']) &&
+                                      ! empty($modules_info['sections'][$section->name]) &&
+                                      ! empty($modules_info['sections'][$section->name]) &&
+                                      ! empty($modules_info['sections'][$section->name]['privileges']) &&
+                                      is_array($modules_info['sections']['privileges'])
                         ? $modules_info['sections'][$section->name]['privileges']
                         : [];
 

@@ -76,28 +76,30 @@ class Tools {
 
     /**
      * Salt password
-     * @param  string $pass - password
+     * @param string $pass - password
      * @return string
+     * @throws \SodiumException
      */
     public static function passSalt(string $pass): string {
 
-        $salt    = "sdv235!#&%asg@&fHTA";
-        $spec    = ['~', '!', '@', '#', '$', '%', '^', '&', '*', '?'];
-        $c_text  = md5($pass);
-        $crypted = md5(md5($salt) . $c_text);
-        $temp    = '';
+        $time   = 3;
+        $rate   = 65536;
+        $cpu    = 4;
 
-        for ($i = 0; $i < mb_strlen($crypted); $i++) {
-            if (ord($c_text[$i]) >= 48 && ord($c_text[$i]) <= 57) {
-                $temp .= $spec[$c_text[$i]];
-            } elseif (ord($c_text[$i]) >= 97 && ord($c_text[$i]) <= 100) {
-                $temp .= mb_strtoupper($crypted[$i]);
-            } else {
-                $temp .= $crypted[$i];
-            }
+        if (function_exists('sodium_crypto_pwhash_str')) {
+            return sodium_bin2hex(sodium_crypto_pwhash_str($pass, $cpu, $rate, $time));
         }
 
-        return md5($temp);
+        if ( ! version_compare(PHP_VERSION, '8.3.0', '<')) {
+            return password_hash($pass, PASSWORD_ARGON2ID, ['memory_cost' => $rate, 'time_cost' => $cpu, 'threads' => $time]);
+        }
+
+        return hash('sha256', $pass, true)
+               |> base64_encode(...)
+               |> (fn($x) => substr($x, 0, 22))
+               |> (fn($x) => strtr($x, '+', '.'))
+               |> (fn($x) => sprintf('$2y$12$%s', $x))
+               |> (fn($x) => crypt($pass, $x));
     }
 
 
@@ -109,7 +111,7 @@ class Tools {
      *
      * @return string
      */
-    public static function dateRu($formatum, $timestamp=0) {
+    public static function dateRu(string $formatum, int $timestamp = 0): string {
 
         if (($timestamp <= -1) || !is_numeric($timestamp)) {
             return '';
@@ -179,7 +181,7 @@ class Tools {
      *
 	 * @return string
 	 */
-	public static function declNum($number, $titles) {
+	public static function declNum(int $number, array $titles): string {
 
 		$cases = array(2, 0, 1, 1, 1, 2);
 		$num = abs($number);
@@ -195,7 +197,7 @@ class Tools {
      *
 	 * @return string
 	 */
-	public static function detectEncoding($string, $pattern_size = 50) {
+	public static function detectEncoding(string $string, int $pattern_size = 50): string {
 
 		$list = array('cp1251', 'utf-8', 'ascii', '855', 'KOI8R', 'ISO-IR-111', 'CP866', 'KOI8U');
 		$c = strlen($string);
@@ -229,57 +231,24 @@ class Tools {
 	 * Get request headers
 	 * @return array
 	 */
-	public static function getRequestHeaders() {
+	public static function getRequestHeaders(): array {
 
-		$headers = array();
+		$headers = [];
 		foreach ($_SERVER as $key => $value) {
-			if (substr($key, 0, 5) <> 'HTTP_') {
+			if ( ! str_starts_with($key, 'HTTP_')) {
 				continue;
 			}
-			$header = str_replace(' ', '-', ucwords(str_replace('_', ' ', strtolower(substr($key, 5)))));
+
+			$header = substr($key, 5)
+                      |> strtolower(...)
+                      |> (fn($x) => str_replace('_', ' ', $x))
+                      |> ucwords(...)
+                      |> (fn($x) => str_replace(' ', '-', $x));
+
 			$headers[$header] = $value;
 		}
 		return $headers;
 	}
-
-
-    /**
-     * Print link to CSS file
-     *
-     * @param string $href - CSS filename
-     */
-    public static function printCss($href) {
-
-        $config = Registry::get('config');
-
-        if (strpos($href, '?')) {
-            $explode_href = explode('?', $href, 2);
-            $href .= file_exists("{$config->system->root}/{$explode_href[0]}")
-                    ? '&_=' . crc32(md5_file("{$config->system->root}/{$explode_href[0]}"))
-                    : '';
-        } else {
-            $href .= file_exists("{$config->system->root}/{$href}")
-                    ? '?_=' . crc32(md5_file("{$config->system->root}/{$href}"))
-                    : '';
-        }
-        echo '<link href="' . $href . '" type="text/css" rel="stylesheet" />';
-    }
-
-
-    /**
-     * Print link to JS file
-     *
-     * @param string $src - JS filename
-     * @param bool   $chachable
-     */
-    public static function printJs($src, $chachable = false) {
-        if ($chachable) {
-            //помещаем скрипт в head
-            echo "<script type=\"text/javascript\">jsToHead('$src')</script>";
-        } else {
-            echo '<script type="text/javascript" language="JavaScript" src="' . $src . '"></script>';
-        }
-    }
 
 
     /**
@@ -288,7 +257,7 @@ class Tools {
      * @param array $fields Ключ элемента
      * @return array
      */
-    public static function arrayMultisort(array $data, array $fields): array {
+    public static function multisort(array $data, array $fields): array {
 
         $args = [];
 
@@ -375,7 +344,9 @@ class Tools {
             $out[] = $nul;
         }
 
-        return trim(preg_replace('/ {2,}/', ' ', join(' ', $out)));
+        return join(' ', $out)
+               |> (fn($x) => preg_replace('/ {2,}/', ' ', $x))
+               |> trim(...);
     }
 
 
@@ -423,7 +394,7 @@ class Tools {
             $min = min($min, $max);
         }
 
-        return $min >= 0 ? $min : 0;
+        return max($min, 0);
     }
 
 

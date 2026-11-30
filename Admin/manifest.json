@@ -1,0 +1,26 @@
+{
+  "name": "admin",
+  "title": "Admin",
+  "icon": "",
+  "description": "Управление ядром системы",
+  "is_visible": true,
+  "is_visible_index": true,
+  "privileges": {},
+  "dependencies": {},
+  "sections": {
+    "main":     {"title" : "Главная"},
+    "users":    {"title" : "Пользователи"},
+    "roles":    {"title" : "Роли"},
+    "settings": {"title" : "Настройки"},
+    "modules":  {"title" : "Модули"},
+    "logs":     {"title" : "Логи"}
+  },
+  "entry": {
+    "js" : [
+      "core/dist/admin.min.js"
+    ],
+    "css" : [
+      "core/dist/admin.min.css"
+    ]
+  }
+}

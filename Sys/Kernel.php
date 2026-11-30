@@ -631,14 +631,14 @@ class Kernel extends System {
         $router->route('/sys/restore')                 ->post([Handler::class, 'restorePass']);
         $router->route('/sys/restore/check')           ->post([Handler::class, 'restorePassCheck']);
         $router->route('/sys/conf')                    ->get([ Handler::class, 'getConf']);
-        $router->route('/api/.*')                      ->get([ Handler::class, 'processApi']);
 
         if ($this->auth) {
-            $router->route('/sys/auth/logout')                                                           ->put([Handler::class, 'logout']);
-            $router->route('/sys/cabinet')                                                               ->get([Handler::class, 'getCabinet']);
-            $router->route('/sys/error')                                                                 ->post([Handler::class, 'logError']);
-            $router->route('/sys/home')                                                                  ->get([Handler::class, 'getHome']);
-            $router->route('/sys/user/{id:\d+}/avatar')                                                  ->get([Handler::class, 'getUserAvatar']);
+            $router->route('/sys/auth/logout')         ->put([Handler::class, 'logout']);
+            $router->route('/sys/cabinet')             ->get([Handler::class, 'getCabinet']);
+            $router->route('/sys/error')               ->post([Handler::class, 'logError']);
+            $router->route('/sys/home')                ->get([Handler::class, 'getHome']);
+            $router->route('/sys/user/{id:\d+}/avatar')->get([Handler::class, 'getUserAvatar']);
+
             $router->route('/{module:[a-z0-9_]+}')                                                       ->get([Handler::class, 'getModInit']);
             $router->route('/{module:[a-z0-9_]+}/{section:[a-z0-9_]+}{mod_query:(?:/[a-zA-Z0-9_/\-]*|)}')->any([Handler::class, 'getModSection']);
         }
@@ -658,14 +658,12 @@ class Kernel extends System {
 
             return $route_method->run($request);
 
-        } elseif ($uri !== $this->config->system->path) {
-            $response = new Response();
-            $response->setHttpCode(404);
-            $response->setHeader('Location', $this->config->system->path);
-            return $response;
         }
 
-        return file_get_contents(__DIR__ . "/../../public/index.html");
+        $response = new Response();
+        $response->setHttpCode(404);
+        $response->setHeader('Location', $this->config->system->path);
+        return $response;
     }
 
 

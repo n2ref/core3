@@ -156,92 +156,11 @@ class Common extends Db {
 
 
     /**
-     * @param string $src
-     * @return void
-     */
-    protected function addJs(string $src): void {
-
-        $src = trim($src);
-        $src = Tools::addSrcHash($src);
-
-        if (Registry::has('js')) {
-            $js = Registry::get('js');
-
-            if (is_array($js)) {
-                $js[] = $src;
-
-                Registry::set('js', $js);
-
-            } else {
-                Registry::set('js', [ $src ]);
-            }
-
-        } else {
-            Registry::set('js', [ $src ]);
-        }
-    }
-
-
-    /**
-     * @param string $src
-     * @return void
-     */
-    protected function addCss(string $src): void {
-
-        $src = trim($src);
-        $src = Tools::addSrcHash($src);
-
-        if (Registry::has('css')) {
-            $css = Registry::get('css');
-
-            if (is_array($css)) {
-                $css[] = $src;
-
-                Registry::set('css', $css);
-
-            } else {
-                Registry::set('css', [ $src ]);
-            }
-
-        } else {
-            Registry::set('css', [ $src ]);
-        }
-    }
-
-
-    /**
-     * @param string $module
-     * @param string $src
-     * @return void
-     * @throws DbException
-     */
-    protected function addCssModule(string $module, string $src): void {
-
-        $module_folder = $this->getModuleFolder($module);
-
-        $this->addCss("{$module_folder}/{$src}");
-    }
-
-
-    /**
-     * @param string $module
-     * @param string $src
-     * @return void
-     * @throws DbException
-     */
-    protected function addJsModule(string $module, string $src): void {
-
-        $module_folder = $this->getModuleFolder($module);
-
-        $this->addJs("{$module_folder}/{$src}");
-    }
-
-
-    /**
      * @param string $module
      * @param string $src
      * @return string
      * @throws DbException
+     * @deprecated
      */
     protected function getJsModule(string $module, string $src): string {
 
@@ -259,6 +178,7 @@ class Common extends Db {
      * @param string $src
      * @return string
      * @throws DbException
+     * @deprecated
      */
     protected function getCssModule(string $module, string $src): string {
 
@@ -276,6 +196,7 @@ class Common extends Db {
      * @param string $event_name
      * @param array  $data
      * @return void
+     * @throws Exception
      */
     public function event(string $event_name, array $data): void {
 
@@ -391,12 +312,12 @@ class Common extends Db {
      * Получение данных о модуле из файла
      * @param string $module_name
      * @return array
-     * @throws DbException
+     * @throws Exception
      */
-    final protected function getModuleInfoFromFile(string $module_name): array {
+    final protected function getModuleManifest(string $module_name): array {
 
         $module_location = $this->getModuleLocation($module_name);
-        $module_file     = "{$module_location}/module.json";
+        $module_file     = "{$module_location}/manifest.json";
 
         if (file_exists($module_file)) {
             $info_content = file_get_contents($module_file);
@@ -414,10 +335,9 @@ class Common extends Db {
     /**
      * @param string $module_name
      * @return mixed
-     * @throws DbException
      * @throws Exception
      */
-    protected function getModuleController(string $module_name): mixed {
+    final protected function getModuleController(string $module_name): mixed {
 
         $key_name = "mod_controller_{$module_name}";
 
@@ -473,7 +393,6 @@ class Common extends Db {
      * @param string $module_name
      * @param string $table_name
      * @return TableAbstract
-     * @throws DbException
      * @throws Exception
      */
     private function getModuleTable(string $module_name, string $table_name): TableAbstract {
@@ -537,7 +456,6 @@ class Common extends Db {
      * @param string $module_name
      * @param string $model_name
      * @return mixed
-     * @throws DbException
      * @throws Exception
      */
     private function getModuleModel(string $module_name, string $model_name): mixed {
@@ -586,6 +504,182 @@ class Common extends Db {
             $result = new $model_class();
 
             $this->setStaticCache($key_name, $result);
+        }
+
+        return $result;
+    }
+
+
+    /**
+     * @param string $module_name
+     * @return bool
+     */
+    final protected function isModuleActive(string $module_name): bool {
+
+        if ($module_name == 'admin') {
+            $is_active = true;
+
+        } else {
+            $host = $this->config?->system?->db?->main?->params?->database;
+            $key  = "core2_mod_is_active{$host}_{$module_name}";
+
+            if ($this->cache->test($key)) {
+                $result = $this->cache->load($key);
+                $is_active = is_null($result) ? null : (bool)$result;
+            }
+
+            if ( ! isset($is_active)) {
+                $module = $this->modAdmin->tableModules->getRowByName($module_name);
+
+                $is_active = $module?->is_active == '1';
+
+                if ($module) {
+                    $this->cache->save($key, $is_active, ['rowan_mod']);
+                }
+            }
+        }
+
+        return $is_active;
+    }
+
+
+    /**
+     * @param string $module_name
+     * @return bool
+     */
+    final protected function isModuleInstalled(string $module_name): bool {
+
+        if ($module_name == 'admin') {
+            $is_install = true;
+
+        } else {
+            $module_name = trim(strtolower($module_name));
+            $host        = $this->config?->system?->db?->main?->params?->database;
+            $key         = "rowan_mod_installed_{$host}_{$module_name}";
+
+            if ($this->cache->test($key)) {
+                $result     = $this->cache->load($key);
+                $is_install = is_null($result) ? null : (bool)$result;
+            }
+
+            if ( ! isset($is_install)) {
+                $module = $this->modAdmin->tableModules->getRowByName($module_name);
+
+                $is_install = false;
+
+                if ($module) {
+                    $is_install = true;
+                    $this->cache->save($key, $is_install, ['rowan_mod']);
+                }
+            }
+        }
+
+        return $is_install;
+    }
+
+
+    /**
+     * Возврат абсолютного пути до директории в которой находится модуль
+     * @param string $module_name
+     * @return string
+     * @throws Exception
+     */
+    final protected function getModuleLocation(string $module_name): string {
+
+        return "{$this->config->system->root}/" . $this->getModuleFolder($module_name);
+    }
+
+
+    /**
+     * Возврат абсолютного пути до директории в которой находится модуль
+     * @param string $module_name
+     * @return string
+     */
+    final protected function getModuleNamespace(string $module_name): string {
+
+        return $module_name == 'admin'
+            ? '\\Rowan\\Admin'
+            : '\\Mod\\' . ucfirst($module_name);
+    }
+
+
+    /**
+     * Возврат пути до директории в которой находится модуль
+     * @param string $module_name
+     * @return string
+     * @throws Exception
+     */
+    final protected function getModuleFolder(string $module_name): string {
+
+        $module_name = trim(strtolower($module_name));
+
+        if ( ! $module_name) {
+            throw new Exception($this->_("Не определено название модуля."));
+        }
+
+        if ($module_name == 'admin') {
+            $folder = "Rowan/Admin";
+
+        } else {
+            $folder = "mod/{$module_name}";
+        }
+
+        return $folder;
+    }
+
+
+    /**
+     * Возврат данных модуля
+     * @param string $module_name
+     * @return array
+     * @throws Exception
+     */
+    final protected function getModule(string $module_name): array {
+
+        $db_name = $this->config?->system?->db?->main?->params?->database;
+        $key     = "rowan_mod_{$db_name}_{$module_name}";
+        $result  = [];
+
+        if ($this->cache->test($key)) {
+            $result = $this->cache->load($key);
+            $module = is_null($result) ? null : (bool)$result;
+        }
+
+
+        if ( ! isset($module)) {
+            $module       = $this->getModuleManifest($module_name);
+            $module_row   = $this->modAdmin->tableModules->getRowByName($module_name);
+            $section_rows = $this->modAdmin->tableModulesSections->getRowsByModuleId($module_name);
+
+            foreach ($section_rows as $section_row) {
+
+                if ($section_row->title && $section_row->is_active) {
+                    $module['sections'][$section_row->name]['title']     = $section_row->title;
+                    $module['sections'][$section_row->name]['is_active'] = $section_row->is_active;
+                    $module['sections'][$section_row->name]['seq']       = $section_row->seq;
+                }
+            }
+
+            if ($module_row->name)             { $module['name']  = $module_row->name; }
+            if ($module_row->title)            { $module['title'] = $module_row->title; }
+            if ($module_row->icon)             { $module['icon']  = $module_row->icon; }
+            if ($module_row->is_visible_index) { $module['is_visible_index'] = $module_row->is_visible_index; }
+
+
+            if ($module_name == 'admin') {
+                $module['title'] = $this->_($module['title']);
+
+                foreach ($module['sections'] as $section_name => $section) {
+                    $module['sections'][$section_name]['title'] = $this->_($section['title']);
+                }
+            }
+
+
+            if ( ! empty($module)) {
+                $this->cache->save($key, $module, ['rowan_mod']);
+            }
+
+            $result = $module;
         }
 
         return $result;

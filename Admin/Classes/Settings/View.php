@@ -69,7 +69,7 @@ class View extends Common {
 
 
         $settings = $this->modAdmin->tableSettings->fetchAll()->toArray();
-        $settings = Tools::arrayMultisort($settings, [
+        $settings = Tools::multisort($settings, [
             'module' => 'asc',
             'title'  => 'asc',
         ]);

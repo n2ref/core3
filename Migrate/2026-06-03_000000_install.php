@@ -188,9 +188,9 @@ return new class extends Migration {
             $table->unsignedInteger('role_id')->nullable();
             $table->string('login', 255);
             $table->string('email', 255)->nullable();
-            $table->string('pass', 36)->nullable();
-            $table->string('pass_reset_token', 255)->nullable();
-            $table->timestamp('pass_reset_date')->nullable();
+            $table->string('pass', 255)->nullable();
+            $table->string('code', 255)->nullable();
+            $table->timestamp('code_expired_at')->nullable();
             $table->string('name', 255)->nullable();
             $table->string('fname', 255)->nullable();
             $table->string('lname', 255)->nullable();

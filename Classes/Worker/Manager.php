@@ -1,15 +1,14 @@
 <?php
 namespace Rowan\Classes\Worker;
-use Rowan\Classes\Db;
+use Rowan\Classes\Common;
 use Rowan\Exceptions\DbException;
 use Rowan\Exceptions\Exception;
-use Laminas\Cache\Exception\ExceptionInterface;
 
 
 /**
  *
  */
-class Manager extends Db {
+class Manager extends Common {
 
     /**
      * @var resource
@@ -144,7 +143,7 @@ class Manager extends Db {
     /**
      * Запуск обработки запросов
      * @return void
-     * @throws \Exception|ExceptionInterface
+     * @throws \Exception
      */
     public function start(): void {
 
@@ -385,7 +384,6 @@ class Manager extends Db {
      * @throws Exception
      * @throws DbException
      * @throws \Exception
-     * @throws ExceptionInterface
      */
     private function processClient($stream_connect, array $stream_pairs): bool {
 
@@ -466,7 +464,6 @@ class Manager extends Db {
      * @return void
      * @throws DbException
      * @throws Exception
-     * @throws ExceptionInterface
      */
     private function processJob(array $stream_pairs): void {
 
@@ -555,7 +552,6 @@ class Manager extends Db {
      * @return void
      * @throws DbException
      * @throws Exception
-     * @throws ExceptionInterface
      * @throws \Exception
      */
     private function startJob(int $job_id, array $socket_pairs, array $params): void {
@@ -749,7 +745,6 @@ class Manager extends Db {
      * @return mixed
      * @throws DbException
      * @throws Exception
-     * @throws ExceptionInterface
      */
     private function getModuleWorker(string $module_name, $socket): mixed {
 

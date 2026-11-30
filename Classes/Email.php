@@ -1,20 +1,24 @@
 <?php
 namespace Rowan\Classes;
 
-use Laminas\Db\Sql\Expression;
-use Laminas\Mail;
-use Laminas\Mail\Transport;
-use Laminas\Mime\Message as MimeMessage;
-use Laminas\Mime\Mime;
-use Laminas\Mime\Part as MimePart;
+use Illuminate\Contracts\View\Factory;
+use Illuminate\Mail\Mailer;
+use Illuminate\Mail\Message;
+use Monolog\Handler\MissingExtensionException;
+use Symfony\Component\Mailer\Transport\SendmailTransport;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 
 
 /**
- * Class Email
+ * Отправка email через компоненты Laravel (illuminate/mail + symfony/mailer).
  */
-class Email extends Db {
+class Email extends System {
 
-    protected $mail_data = [
+    /**
+     * @var array
+     */
+    protected array $mail_data = [
         'from'       => '',
         'to'         => '',
         'subject'    => '',
@@ -31,10 +35,10 @@ class Email extends Db {
      * @param string $content
      * @param string $name
      * @param string $mime_type
-     * @param int $size
+     * @param int    $size
      * @return $this
      */
-    public function attacheFile($content, $name, $mime_type, $size) {
+    public function attacheFile(string $content, string $name, string $mime_type, int $size = 0): self {
 
         $this->mail_data['files'][] = [
             'content'  => $content,
@@ -48,472 +52,333 @@ class Email extends Db {
 
 
     /**
-     * Вставка\получение адреса отправителя
-     * @param string|array $to
+     * Вставка\получение адреса получателя
+     * @param string|array|null $to
      * @return $this|string|array
      */
-    public function to($to = null) {
+    public function to(mixed $to = null): mixed {
 
         if ($to === null) {
-            return @unserialize($this->mail_data['to'])
-                ? unserialize($this->mail_data['to'])
-                : $this->mail_data['to'];
-        } else {
-            $to = is_array($to)
-                ? serialize($to)
-                : $to;
-
-            $this->mail_data['to'] = $to;
-            return $this;
+            return $this->mail_data['to'];
         }
+
+        $this->mail_data['to'] = $to;
+        return $this;
     }
 
 
     /**
-     * Вставка\получение адреса адресата
-     * @param string|array $from
+     * Вставка\получение адреса отправителя
+     * @param string|array|null $from
      * @return $this|string|array
      */
-    public function from($from = null) {
+    public function from(mixed $from = null): mixed {
 
         if ($from === null) {
-            return @unserialize($this->mail_data['from'])
-                ? unserialize($this->mail_data['from'])
-                : $this->mail_data['from'];
-        } else {
-            $from = is_array($from)
-                ? serialize($from)
-                : $from;
-
-            $this->mail_data['from'] = $from;
-            return $this;
+            return $this->mail_data['from'];
         }
+
+        $this->mail_data['from'] = $from;
+        return $this;
     }
 
 
     /**
      * Вставка\получение темы письма
-     * @param string $subject
+     * @param string|null $subject
      * @return $this|string
      */
-    public function subject($subject = null) {
+    public function subject(?string $subject = null): mixed {
 
         if ($subject === null) {
             return $this->mail_data['subject'];
-
-        } else {
-            $this->mail_data['subject'] = $subject;
-            return $this;
         }
+
+        $this->mail_data['subject'] = $subject;
+        return $this;
     }
 
 
     /**
      * Вставка\получение текста письма
-     * @param string $body
+     * @param string|null $body
      * @return $this|string
      */
-    public function body($body = null) {
+    public function body(?string $body = null): mixed {
 
         if ($body === null) {
             return $this->mail_data['body'];
-
-        } else {
-            $this->mail_data['body'] = $body;
-            return $this;
         }
+
+        $this->mail_data['body'] = $body;
+        return $this;
     }
 
 
     /**
      * Вставка\получение вторичных получателей письма
-     * @param string $cc
-     * @return $this|string
+     * @param string|array|null $cc
+     * @return $this|string|array
      */
-    public function cc($cc = null) {
+    public function cc(mixed $cc = null): mixed {
 
         if ($cc === null) {
             return $this->mail_data['cc'];
-
-        } else {
-            $this->mail_data['cc'] = $cc;
-            return $this;
         }
+
+        $this->mail_data['cc'] = $cc;
+        return $this;
     }
 
 
     /**
-     * Вставка\получение адресов получателей чьи адреса не нужно показывать другим получателям.
-     * Каждый из получателей не будет видеть в этом поле других получателей из поля bcc
-     * @param string $bcc
-     * @return $this|string
+     * Вставка\получение скрытых получателей письма
+     * @param string|array|null $bcc
+     * @return $this|string|array
      */
-    public function bcc($bcc = null) {
+    public function bcc(mixed $bcc = null): mixed {
 
         if ($bcc === null) {
             return $this->mail_data['bcc'];
-
-        } else {
-            $this->mail_data['bcc'] = $bcc;
-            return $this;
         }
+
+        $this->mail_data['bcc'] = $bcc;
+        return $this;
     }
 
 
     /**
      * Вставка\получение важности письма
-     * @param string $importance  HIGH, NORMAL, LOW
+     * @param string|null $importance HIGH, NORMAL, LOW
      * @return $this|string
      */
-    public function importance($importance = null) {
+    public function importance(?string $importance = null): mixed {
 
         if ($importance === null) {
             return $this->mail_data['importance'];
-
-        } else {
-            $this->mail_data['importance'] = $importance;
-            return $this;
         }
+
+        $this->mail_data['importance'] = $importance;
+        return $this;
     }
 
 
     /**
-     * Сохранение в таблицу рассылки нового письма
-     * @param  bool  $immediately Немедленная отправка письма
-     * @return bool
-     * @throws \Exception
+     * Отправка письма
+     * @return array
+     * @throws MissingExtensionException
      */
-    public function send($immediately = false) {
+    public function send(): array {
 
         try {
+            if (empty($this->mail_data['to'])) {
+                throw new \Exception($this->_('Не указан получатель письма'));
+            }
 
             if (empty($this->mail_data['from'])) {
-                $config = \Zend_Registry::get('config');
-                $server = isset($config->system) && isset($config->system->host)
-                    ? $config->system->host
-                    : $_SERVER['SERVER_NAME'];
-                $server_name = isset($config->system) && isset($config->system->name)
-                    ? $config->system->name
-                    : $server;
-
-                $this->mail_data['from'] = "$server_name <noreply@{$server}>";
+                $this->mail_data['from'] = $this->getDefaultFrom();
             }
 
-            if ($this->db->isModuleActive('queue')) {
-                $version  = $this->db->getModuleVersion('queue');
-                $location = $this->db->getModuleLocation('queue');
-                require_once $location . '/ModQueueController.php';
+            $to      = $this->mail_data['to'];
+            $from    = $this->mail_data['from'];
+            $subject = (string)$this->mail_data['subject'];
+            $body    = (string)$this->mail_data['body'];
+            $cc      = $this->mail_data['cc'];
+            $bcc     = $this->mail_data['bcc'];
+            $files   = $this->mail_data['files'];
 
-                if (version_compare($version, '1.2.0', '<')) {
-                    // DEPRECATED
-                    $queue = new \modQueueController();
+            $mailer = $this->createMailer();
 
-                    if (is_string($this->mail_data['from'])) {
-                        $from = explode('<', $this->mail_data['from']);
-                        if ( ! empty($from[1])) {
-                            $this->mail_data['from'] = [
-                                trim($from[1], '<> '),
-                                trim($from[0])
-                            ];
-                        }
-                    }
+            $mailer->html($body, function (Message $message) use ($to, $from, $subject, $cc, $bcc, $files): void {
 
-                    if (is_string($this->mail_data['to'])) {
-                        $to = explode('<', $this->mail_data['to']);
-                        if ( ! empty($to[1])) {
-                            $this->mail_data['to'] = [
-                                trim($to[1], '<> '),
-                                trim($to[0])
-                            ];
-                        }
-                    }
+                [$from_email, $from_name] = $this->parseAddress($from);
+                $message->from($from_email, $from_name);
+                $message->subject($subject);
 
-                    $this->mail_data['date_send'] = $immediately
-                        ? new Expression('NOW()')
-                        : null;
-
-                    $queue->createEmail(
-                        $this->mail_data['from'],
-                        $this->mail_data['to'],
-                        $this->mail_data['subject'],
-                        $this->mail_data['body'],
-                        $this->mail_data['cc'],
-                        $this->mail_data['bcc'],
-                        $this->mail_data['importance'],
-                        $this->mail_data['date_send']
-                    );
-
-                    if ( ! empty($this->mail_data['files'])) {
-                        foreach ($this->mail_data['files'] as $file) {
-                            $queue->attacheFile($file['content'], $file['name'], $file['mimetype'], $file['size']);
-                        }
-                    }
-
-
-                    $this->db->beginTransaction();
-                    $mail_id = $queue->save();
-
-                    if ( ! $mail_id || $mail_id <= 0) {
-                        $this->db->rollback();
-                        throw new \Exception('Ошибка добавления сообщения в очередь');
-
-                    }
-                    $this->db->commit();
-
-                    if ($immediately) {
-                        $is_send = $this->zendSend(
-                            $this->mail_data['from'],
-                            $this->mail_data['to'],
-                            $this->mail_data['subject'],
-                            $this->mail_data['body'],
-                            $this->mail_data['cc'],
-                            $this->mail_data['bcc'],
-                            $this->mail_data['files']
-                        );
-
-                        if ( ! $is_send) {
-                            throw new \Exception('Не удалось отправить сообщение');
-                        }
-                    }
-
-                } elseif (version_compare($version, '1.5.0', '<=')) {
-                    $queue = new \modQueueController();
-
-                    $this->mail_data['date_send'] = $immediately
-                        ? new Expression('NOW()')
-                        : null;
-
-                    $queue->createMail($this->mail_data);
-
-                    if ($immediately) {
-                        $is_send = $this->zendSend(
-                            $this->mail_data['from'],
-                            $this->mail_data['to'],
-                            $this->mail_data['subject'],
-                            $this->mail_data['body'],
-                            $this->mail_data['cc'],
-                            $this->mail_data['bcc'],
-                            $this->mail_data['files']
-                        );
-
-                        if ( ! $is_send) {
-                            throw new \Exception('Не удалось отправить сообщение');
-                        }
-                    }
-
-                } else {
-                    $queue = new \modQueueController();
-                    $queue->createMail($this->mail_data, $immediately);
+                foreach ($this->parseAddressList($to) as [$email, $name]) {
+                    $message->to($email, $name);
                 }
 
-            }
-            else {
-                $is_send = $this->zendSend(
-                    $this->mail_data['from'],
-                    $this->mail_data['to'],
-                    $this->mail_data['subject'],
-                    $this->mail_data['body'],
-                    $this->mail_data['cc'],
-                    $this->mail_data['bcc'],
-                    $this->mail_data['files']
-                );
-
-                if ( ! $is_send) {
-                    throw new \Exception('Не удалось отправить сообщение');
+                foreach ($this->parseAddressList($cc) as [$email, $name]) {
+                    $message->cc($email, $name);
                 }
-            }
+
+                foreach ($this->parseAddressList($bcc) as [$email, $name]) {
+                    $message->bcc($email, $name);
+                }
+
+                foreach ($files as $file) {
+                    $message->attachData($file['content'], $file['name'], [
+                        'mime' => $file['mimetype'] ?? null,
+                    ]);
+                }
+            });
 
             return ['ok' => true];
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($this->log) {
+                $this->log->error('Error send email: ' . $e->getMessage());
+            }
+
             return ['error' => $e->getMessage()];
         }
     }
 
 
     /**
-     * Отправка письма
-     * @param string $from
-     * @param string $to
-     * @param string $subj
-     * @param string $body
-     * @param string $cc
-     * @param string $bcc
-     * @param array $files
-     * @return bool Успешна или нет отправка
-     * @throws \Zend_Exception
+     * @return Mailer
      */
-    public function zendSend($from, $to, $subj, $body, $cc = '', $bcc = '', $files = []) {
+    private function createMailer(): Mailer {
 
-        $config = \Zend_Registry::get('config');
+        $views = new class implements Factory {
+            public function exists($view) { return false; }
+            public function file($path, $data = [], $mergeData = []) { throw new \RuntimeException('View factory is not available'); }
+            public function make($view, $data = [], $mergeData = []) { throw new \RuntimeException('View factory is not available'); }
+            public function share($key, $value = null) { }
+            public function composer($views, $callback) { }
+            public function creator($views, $callback) { }
+            public function addNamespace($namespace, $hints) { }
+            public function replaceNamespace($namespace, $hints) { }
+        };
 
-        $message = new Mail\Message();
-        $message->setEncoding('UTF-8');
+        return new Mailer('rowan', $views, $this->createTransport());
+    }
 
-        // DEPRECATED
-        if (is_array($from)) {
-            $from = "{$from[1]} <{$from[0]}>";
+
+    /**
+     * @return TransportInterface
+     */
+    private function createTransport(): TransportInterface {
+
+        $mail = $this->getMailConfig();
+
+        $host = trim((string)($mail?->host ?? $mail?->server ?? ''));
+
+        if ($host === '') {
+            return new SendmailTransport();
         }
-        $from = trim($from);
 
-        // DEPRECATED
-        if (is_array($to)) {
-            $to = "{$to[1]} <{$to[0]}>";
+        $port = (int)($mail?->port ?? 25);
+        $ssl  = strtolower(trim((string)($mail?->ssl ?? '')));
+        $tls  = in_array($ssl, ['ssl', 'smtps', 'tls'], true) || $port === 465;
+
+        $transport = new EsmtpTransport($host, $port, $tls);
+
+        $username = trim((string)($mail?->username ?? ''));
+        $password = (string)($mail?->password ?? '');
+
+        if ($username !== '') {
+            $transport->setUsername($username);
         }
-        $to = trim($to);
 
-        $force_from = !empty($config->mail->force_from) ? $config->mail->force_from : $from;
+        if ($password !== '') {
+            $transport->setPassword($password);
+        }
 
-        if ($config->mail && $force_from) {
-            $reply_from            = $from;
-            $reply_email           = $reply_from;
-            $reply_name            = '';
-            $reply_address_explode = explode('<', $reply_from);
+        return $transport;
+    }
 
-            if ( ! empty($reply_address_explode[1])) {
-                $reply_email = trim($reply_address_explode[1], '> ');
-                $reply_name  = trim($reply_address_explode[0]);
+
+    /**
+     * @return Config|null
+     */
+    private function getMailConfig(): ?Config {
+
+        $system_mail = $this->config?->system?->mail;
+
+        if ($system_mail instanceof Config) {
+            return $system_mail;
+        }
+
+        $legacy_mail = $this->config?->mail;
+
+        return $legacy_mail instanceof Config ? $legacy_mail : null;
+    }
+
+
+    /**
+     * @return string
+     */
+    private function getDefaultFrom(): string {
+
+        $mail = $this->getMailConfig();
+        $from = trim((string)($mail?->from ?? ''));
+
+        if ($from !== '') {
+            return $from;
+        }
+
+        $host = $this->config?->system?->host ?: ($_SERVER['SERVER_NAME'] ?? 'localhost');
+        $name = $this->config?->system?->name ?: $host;
+
+        return "{$name} <noreply@{$host}>";
+    }
+
+
+    /**
+     * @param mixed $value
+     * @return array{0: string, 1: string}
+     */
+    private function parseAddress(mixed $value): array {
+
+        if (is_array($value)) {
+            return [
+                (string)($value[0] ?? ''),
+                (string)($value[1] ?? ''),
+            ];
+        }
+
+        $value = trim((string)$value);
+
+        if (preg_match('~^(.*)<([^>]+)>$~u', $value, $matches)) {
+            return [trim($matches[2]), trim($matches[1])];
+        }
+
+        return [$value, ''];
+    }
+
+
+    /**
+     * @param mixed $value
+     * @return array
+     */
+    private function parseAddressList(mixed $value): array {
+
+        if (empty($value)) {
+            return [];
+        }
+
+        if (is_array($value)) {
+            // Старый формат: [email, name]
+            if (array_keys($value) === [0, 1] &&
+                is_string($value[0]) &&
+                is_string($value[1]) &&
+                str_contains($value[0], '@') &&
+                ! str_contains($value[1], '@')
+            ) {
+                return [[$value[0], $value[1]]];
             }
 
-            $message->setReplyTo($reply_email, $reply_name);
-            $from = $force_from;
+            $result = [];
+
+            foreach ($value as $item) {
+                $result = array_merge($result, $this->parseAddressList($item));
+            }
+
+            return $result;
         }
 
-        $from_email           = trim($from);
-        $from_name            = '';
-        $from_address_explode = explode('<', $from);
+        $result = [];
 
-        if ( ! empty($from_address_explode[1])) {
-            $from_email = trim($from_address_explode[1], '> ');
-            $from_name  = trim($from_address_explode[0]);
-        }
-
-
-        // TO
-        $to_addresses_explode = explode(',', $to);
-        foreach ($to_addresses_explode as $to_address) {
-            if (empty(trim($to_address))) {
+        foreach (preg_split('~\s*,\s*~u', trim((string)$value)) as $address) {
+            if ($address === '') {
                 continue;
             }
 
-            $to_email           = trim($to_address);
-            $to_name            = '';
-            $to_address_explode = explode('<', $to_address);
-
-            if ( ! empty($to_address_explode[1])) {
-                $to_email = trim($to_address_explode[1], '> ');
-                $to_name  = trim($to_address_explode[0]);
-            }
-
-            $message->addTo($to_email, $to_name);
+            $result[] = $this->parseAddress($address);
         }
 
-        // CC
-        if ( ! empty($cc)) {
-            $cc_addresses_explode = explode(',', $cc);
-            foreach ($cc_addresses_explode as $cc_address) {
-                if (empty(trim($cc_address))) {
-                    continue;
-                }
-
-                $cc_email           = trim($cc_address);
-                $cc_name            = '';
-                $cc_address_explode = explode('<', $cc_address);
-
-                if ( ! empty($cc_address_explode[1])) {
-                    $cc_email = trim($cc_address_explode[1], '> ');
-                    $cc_name  = trim($cc_address_explode[0]);
-                }
-
-                $message->addCc($cc_email, $cc_name);
-            }
-        }
-
-
-        // BCC
-        if ( ! empty($bcc)) {
-            $bcc_addresses_explode = explode(',', $bcc);
-            foreach ($bcc_addresses_explode as $bcc_address) {
-                if (empty(trim($bcc_address))) {
-                    continue;
-                }
-
-                $bcc_email           = trim($bcc_address);
-                $bcc_name            = '';
-                $bcc_address_explode = explode('<', $bcc_address);
-
-                if ( ! empty($bcc_address_explode[1])) {
-                    $bcc_email = trim($bcc_address_explode[1], '> ');
-                    $bcc_name  = trim($bcc_address_explode[0]);
-                }
-
-                $message->addBcc($bcc_email, $bcc_name);
-            }
-        }
-
-        $message->setSubject($subj);
-
-        $parts = [];
-
-        $html = new MimePart($body);
-        $html->type     = Mime::TYPE_HTML;
-        $html->charset  = 'utf-8';
-        $html->encoding = Mime::ENCODING_QUOTEDPRINTABLE;
-
-        $parts[] = $html;
-
-        if ( ! empty($files)) {
-            foreach ($files as $file) {
-
-                $attach_file              = new MimePart($file['content']);
-                $attach_file->type        = $file['mimetype'];
-                $attach_file->filename    = $file['name'];
-                $attach_file->disposition = Mime::DISPOSITION_ATTACHMENT;
-                $attach_file->encoding    = Mime::ENCODING_BASE64;
-
-                $parts[] = $attach_file;
-            }
-        }
-
-        $body = new MimeMessage();
-        $body->setParts($parts);
-
-        $message->setBody($body);
-
-        $transport = new Transport\Sendmail();
-
-        if ( ! empty($config->mail->server)) {
-            $config_smtp = [
-                'host' => $config->mail->server
-            ];
-
-            if ( ! empty($config->mail->port)) {
-                $config_smtp['port'] = $config->mail->port;
-            }
-
-            if ( ! empty($config->mail->auth)) {
-                $config_smtp['connection_class'] = $config->mail->auth;
-
-                if ( ! empty($config->mail->username)) {
-                    $config_smtp['connection_config']['username'] = $config->mail->username;
-                    $from_email = $config->mail->username;
-                    $from_name = '';
-                }
-                if ( ! empty($config->mail->password)) {
-                    $config_smtp['connection_config']['password'] = $config->mail->password;
-                }
-                if ( ! empty($config->mail->ssl)) {
-                    $config_smtp['connection_config']['ssl'] = $config->mail->ssl;
-                }
-            }
-
-            $options   = new Transport\SmtpOptions($config_smtp);
-            $transport = new Transport\Smtp();
-            $transport->setOptions($options);
-        }
-        $message->setFrom($from_email, $from_name);
-        $transport->send($message);
-
-        return true;
+        return $result;
     }
-} 
+}

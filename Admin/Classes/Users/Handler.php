@@ -62,10 +62,12 @@ class Handler extends Classes\Handler {
 
     /**
      * Сохранение пользователя
-     * @param int     $user_id
+     * @param int $user_id
      * @return Response
      * @throws HttpException
      * @throws Exception
+     * @throws \SodiumException
+     * @throws \Throwable
      */
 	public function saveUser(int $user_id): Response {
 
@@ -106,7 +108,7 @@ class Handler extends Classes\Handler {
         }
 
         if ( ! empty($controls['pass'])) {
-            $controls['pass'] = Tools::passSalt(md5($controls['pass']));
+            $controls['pass'] = Tools::passSalt($controls['pass']);
 
         } elseif (isset($controls['pass'])) {
             unset($controls['pass']);
@@ -189,7 +191,7 @@ class Handler extends Classes\Handler {
             throw new HttpException(400, $this->_("Пользователь с таким email уже существует"));
         }
 
-        $controls['pass'] = Tools::passSalt(md5($controls['pass']));
+        $controls['pass'] = Tools::passSalt($controls['pass']);
 
         $this->db->beginTransaction();
         try {

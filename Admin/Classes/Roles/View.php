@@ -54,7 +54,7 @@ class View extends Common {
 
         $users = $this->modAdmin->tableUsers->fetchAll()->toArray();
         $roles = $this->modAdmin->tableRoles->fetchAll()->toArray();
-        $roles = Tools::arrayMultisort($roles, [ 'title' => 'asc', ]);
+        $roles = Tools::multisort($roles, ['title' => 'asc', ]);
 
         $table->setRecords($roles);
 
@@ -119,7 +119,7 @@ class View extends Common {
         ]);
 
         $roles = $this->modAdmin->tableRoles->fetchAll()->toArray();
-        $roles = Tools::arrayMultisort($roles, ['title' => 'asc',]);
+        $roles = Tools::multisort($roles, ['title' => 'asc',]);
 
         $icon_on  = '<i class="bi bi-toggle-on"></i> ';
         $icon_off = '<i class="bi bi-toggle-off"></i> ';

@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string login
  * @property string email
  * @property string pass
- * @property string pass_reset_token
- * @property string pass_reset_date
+ * @property string code
+ * @property string code_expired_at
  * @property string name
  * @property string fname
  * @property string lname

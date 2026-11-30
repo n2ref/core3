@@ -1,7 +1,10 @@
 <?php
 namespace Rowan\Sys;
+use Rowan\Admin\Tables\Users;
 use Rowan\Classes\Ipdb;
 use Rowan\Classes\Common;
+use Rowan\Classes\Config;
+use Rowan\Classes\Email;
 use Rowan\Classes\Registry;
 use Rowan\Classes\Request;
 use Rowan\Classes\Response;
@@ -64,8 +67,8 @@ class Handler extends Common {
             throw new HttpException(400, $this->_('Этот пользователь деактивирован'), 'user_inactive');
         }
 
-        if ($user->pass != Tools::passSalt($params['password'])) {
-            throw new HttpException(400, $this->_('Неверный пароль') . Tools::passSalt($params['password']), 'pass_incorrect');
+        if (!password_verify($params['password'], $user->pass)) {
+            throw new HttpException(400, $this->_('Неверный пароль'), 'pass_incorrect');
         }
 
         $agent_title = null;
@@ -252,130 +255,259 @@ class Handler extends Common {
 
 
     /**
-     * Регистрация с помощью email
-     * @param array $params
+     * Завершение регистрации по email: проверка кода, активация пользователя и выдача токенов.
      * @return array
      * @throws HttpException
      * @throws \Psr\Container\ContainerExceptionInterface
      * @throws \Psr\Container\NotFoundExceptionInterface
      * @throws Exception
      */
-    public function registrationEmail() : array {
+    public function registrationEmail(): array {
+
+        $this->checkRegistrationEnabled();
 
         $params = $this->request->getJsonContent();
-        // TODO Доделать
+
         $fields = [
             'email'    => 'req,string(1-255),email',
-            'login'    => 'req,string(1-255)',
+            'login'    => 'string(1-255)',
             'name'     => 'string(1-255)',
-            'password' => 'req,string(1-255)',
+            'lname'    => 'string(1-255)',
+            'fname'    => 'string(1-255)',
+            'mname'    => 'string(1-255)',
+            'code'     => 'req,string(1-16)',
+            'password' => 'req,string(4-255)',
             'fp'       => 'req,string(1-255)',
         ];
 
-        if ($errors = Validator::validateFields($fields, $params)) {
+        if ($errors = (new Validator($fields))->validate($params, false)) {
             throw new HttpException(400, current($errors), 'invalid_param');
         }
 
-        $params['lname'] = htmlspecialchars($params['lname']);
-
-        $user = $this->modAdmin->tableUsers->getRowByEmail($params['email']);
-
-        if ($user instanceof Clients\Client) {
-            if ($user->status !== 'new') {
-                throw new HttpException(400, 'Пользователь с таким email уже зарегистрирован', 'email_isset');
-            }
-
-            if ( ! $user->reg_code ||
-                ! $user->reg_expired ||
-                $user->reg_code != $params['code'] ||
-                $user->reg_expired <= date('Y-m-d H:i:s')
-            ) {
-                throw new HttpException(400, 'Указан некорректный код, либо его действие закончилось', 'code_incorrect');
-            }
-
-        } else {
-            throw new HttpException(400, 'Введите email и получите код регистрации', 'email_not_found');
+        if ($this->isReadOnlyDb()) {
+            throw new HttpException(403, $this->_('Регистрация недоступна в режиме только чтения'), 'readonly');
         }
 
-        $user->update([
-            'status'      => 'active',
-            'lastname'    => $params['lname'],
-            'pass'        => Tools::passSalt($params['password']),
-            'reg_code'    => null,
-            'reg_expired' => null,
-        ]);
+        $email = trim((string)$params['email']);
+        $code  = trim((string)$params['code']);
 
+        $user = $this->modAdmin->tableUsers->getRowByEmail($email);
 
+        if ( ! $user) {
+            throw new HttpException(400, $this->_('Введите email и получите код регистрации'), 'email_not_found');
+        }
 
-        $this->modAdmin->tableUsers->insert([
-            'user_id'            => $user->id,
-            'refresh_token'      => $refresh_token->toString(),
-            'client_ip'          => $_SERVER['REMOTE_ADDR'] ?? '',
-            'agent_name'         => $_SERVER['HTTP_USER_AGENT'] ?? '',
-            'date_expired'       => date('Y-m-d H:i:s', $exp->getTimestamp()),
-            'date_last_activity' => new Expression('NOW()'),
-        ]);
-        
-        $refresh_token = $this->createToken($user->id, $user->login);
-        $access_token  = $this->getAccessToken($user->id, $user->login);
-        $exp           = $refresh_token->claims()->get('exp');
+        if ((string)$user->is_active === '1' || ! empty($user->pass)) {
+            throw new HttpException(400, $this->_('Пользователь с таким email уже зарегистрирован'), 'email_isset');
+        }
 
-        $this->modAdmin->tableUsersSession->insert([
-            'user_id'            => $user->id,
-            'refresh_token'      => $refresh_token->toString(),
-            'client_ip'          => $_SERVER['REMOTE_ADDR'] ?? '',
-            'agent_name'         => $_SERVER['HTTP_USER_AGENT'] ?? '',
-            'date_expired'       => date('Y-m-d H:i:s', $exp->getTimestamp()),
-            'date_last_activity' => new Expression('NOW()'),
-        ]);
+        if ( ! $this->isUserCodeValid($user, $code)) {
+            throw new HttpException(400, $this->_('Указан некорректный код, либо его действие закончилось'), 'code_incorrect');
+        }
 
-        setcookie("Core-Refresh-Token", $refresh_token, time() + 157680000, '/core', null, false);
+        $login      = trim((string)($params['login'] ?? ''));
+        $login_auto = $login === '';
 
-        return [
-            'refresh_token' => $refresh_token->toString(),
-            'access_token'  => $access_token->toString(),
+        if ($login_auto) {
+            $login = $this->makeLoginFromEmail($email);
+        }
+
+        if ( ! $this->modAdmin->tableUsers->isUniqueLogin($login, (int)$user->id)) {
+            if ( ! $login_auto) {
+                throw new HttpException(400, $this->_('Пользователь с таким логином уже существует'), 'login_isset');
+            }
+
+            $login = $this->makeUniqueLogin($login);
+        }
+
+        $update = [
+            'login'            => $login,
+            'pass'             => Tools::passSalt((string)$params['password']),
+            'is_active'        => 1,
+            'code' => null,
+            'code_expired_at'  => null,
         ];
+
+        foreach (['name', 'lname', 'fname', 'mname'] as $field) {
+            if (isset($params[$field]) && is_string($params[$field]) && $params[$field] !== '') {
+                $update[$field] = htmlspecialchars($params[$field], ENT_QUOTES, 'UTF-8');
+            }
+        }
+
+        if (isset($update['lname']) || isset($update['fname']) || isset($update['mname'])) {
+            $lname = $update['lname'] ?? (string)$user->lname;
+            $fname = $update['fname'] ?? (string)$user->fname;
+            $mname = $update['mname'] ?? (string)$user->mname;
+
+            $update['name'] = trim("{$lname} {$fname} {$mname}");
+        }
+
+        $this->modAdmin->tableUsers->newQuery()
+            ->where('id', (int)$user->id)
+            ->update($update);
+
+        return $this->createAuthSession((int)$user->id, $login, (string)$params['fp']);
     }
 
 
     /**
-     * Отправка проверочного кода на email
+     * Проверка email и отправка проверочного кода для регистрации.
      * @return array
+     * @throws HttpException
+     * @throws \Psr\Container\ContainerExceptionInterface
+     * @throws \Psr\Container\NotFoundExceptionInterface
      * @throws Exception
      */
     public function registrationEmailCheck(): array {
 
+        $this->checkRegistrationEnabled();
+
         $params = $this->request->getJsonContent();
 
-        // TODO Доделать
-        return [];
+        $fields = [
+            'email' => 'req,string(1-255),email',
+            'fp'    => 'string(1-255)',
+        ];
+
+        if ($errors = (new Validator($fields))->validate($params, false)) {
+            throw new HttpException(400, current($errors), 'invalid_param');
+        }
+
+        if ($this->isReadOnlyDb()) {
+            throw new HttpException(403, $this->_('Регистрация недоступна в режиме только чтения'), 'readonly');
+        }
+
+        $email = trim((string)$params['email']);
+        $user  = $this->modAdmin->tableUsers->getRowByEmail($email);
+
+        if ($user && ((string)$user->is_active === '1' || ! empty($user->pass))) {
+            return ['available' => false];
+        }
+
+        $code = $this->generateCode();
+        $ttl  = $this->getCodeTtl('registration');
+
+        if ( ! $user) {
+            $login = $this->makeUniqueLogin($this->makeLoginFromEmail($email));
+
+            $this->modAdmin->tableUsers->insert([
+                'email'            => $email,
+                'login'            => $login,
+                'pass'             => null,
+                'is_active'        => 0,
+                'code' => hash('sha256', $code),
+                'code_expired_at'  => date('Y-m-d H:i:s', time() + $ttl),
+            ]);
+        } else {
+            $this->setUserCode($user, $code, $ttl);
+        }
+
+        $this->sendUserCodeEmail($email, $code, $ttl, 'registration');
+
+        return ['available' => true];
     }
 
 
     /**
-     * Восстановление пароля при помощи email
+     * Запрос на восстановление пароля по email.
      * @return array
+     * @throws HttpException
+     * @throws \Psr\Container\ContainerExceptionInterface
+     * @throws \Psr\Container\NotFoundExceptionInterface
      * @throws Exception
      */
     public function restorePass(): array {
 
+        $this->checkRestoreEnabled();
+
         $params = $this->request->getJsonContent();
-        // TODO Доделать
-        return [];
+
+        $fields = [
+            'email' => 'req,string(1-255),email',
+            'fp'    => 'string(1-255)',
+        ];
+
+        if ($errors = (new Validator($fields))->validate($params, false)) {
+            throw new HttpException(400, current($errors), 'invalid_param');
+        }
+
+        if ($this->isReadOnlyDb()) {
+            throw new HttpException(403, $this->_('Восстановление пароля недоступно в режиме только чтения'), 'readonly');
+        }
+
+        $email = trim((string)$params['email']);
+        $user  = $this->modAdmin->tableUsers->getRowByEmail($email);
+
+        if ( ! $user || (string)$user->is_active !== '1' || empty($user->pass)) {
+            throw new HttpException(400, $this->_('Некорректные данные'), 'invalid_param');
+        }
+
+        $code = $this->generateCode();
+        $ttl  = $this->getCodeTtl('restore');
+
+        $this->setUserCode((int)$user->id, $code, $ttl);
+        $this->sendUserCodeEmail($email, $code, $ttl, 'restore');
+
+        return ['message' => $this->_('Запрос на восстановление отправлен')];
     }
 
 
     /**
-     * Отправка проверочного кода на email для восстановления пароля
-     * @return Response
+     * Проверка кода и установка нового пароля.
+     * @return array
+     * @throws HttpException
+     * @throws \Psr\Container\ContainerExceptionInterface
+     * @throws \Psr\Container\NotFoundExceptionInterface
      * @throws Exception
      */
-    public function restorePassCheck(): Response {
+    public function restorePassCheck(): array {
 
-        $params = $this->request->getJsonContent();
+        $this->checkRestoreEnabled();
 
-        // TODO Доделать
-        return [];
+        $params   = $this->request->getJsonContent();
+        $password = $params['password'] ?? $params['new_password'] ?? null;
+
+        $fields = [
+            'email'        => 'req,string(1-255),email',
+            'code'         => 'req,string(1-16)',
+            'password'     => 'string(4-255)',
+            'new_password' => 'string(4-255)',
+            'fp'           => 'string(1-255)',
+        ];
+
+        if ($errors = (new Validator($fields))->validate($params, false)) {
+            throw new HttpException(400, current($errors), 'invalid_param');
+        }
+
+        if ( ! is_string($password) || $password === '') {
+            throw new HttpException(400, $this->_('Не указан новый пароль'), 'invalid_param');
+        }
+
+        if ($this->isReadOnlyDb()) {
+            throw new HttpException(403, $this->_('Восстановление пароля недоступно в режиме только чтения'), 'readonly');
+        }
+
+        $email = trim((string)$params['email']);
+        $code  = trim((string)$params['code']);
+        $user  = $this->modAdmin->tableUsers->getRowByEmail($email);
+
+        if ( ! $user || empty($user->pass) || ! $this->isUserCodeValid($user, $code)) {
+            throw new HttpException(400, $this->_('Указан некорректный код, либо его действие закончилось'), 'code_incorrect');
+        }
+
+        $this->modAdmin->tableUsers->newQuery()
+            ->where('id', (int)$user->id)
+            ->update([
+                'pass'             => Tools::passSalt($password),
+                'code' => null,
+                'code_expired_at'  => null,
+            ]);
+
+        $this->modAdmin->tableUsersSession->newQuery()
+            ->where('user_id', (int)$user->id)
+            ->update(['is_active' => 0]);
+
+        return ['message' => $this->_('Пароль успешно изменён')];
     }
 
 
@@ -470,29 +602,13 @@ class Handler extends Common {
      * @throws HttpException
      * @throws \Psr\Container\ContainerExceptionInterface
      * @throws \Psr\Container\NotFoundExceptionInterface
+     * @throws Exception
      */
     public function getCabinet(): array {
 
         $this->checkAuth();
 
         $modules = $this->getModules();
-
-        if ($this->auth->isAdmin()) {
-            $modules[] = [
-                'name'             => "admin",
-                'title'            => $this->_("Админ"),
-                'icon'             => "",
-                'is_visible_index' => true,
-                'sections'         => [
-                    ["name" => "modules",  'title' => $this->_("Модули")],
-                    ["name" => "settings", 'title' => $this->_("Настройки")],
-                    ["name" => "users",    'title' => $this->_("Пользователи")],
-                    ["name" => "roles",    'title' => $this->_("Роли")],
-                    ["name" => "logs",     'title' => $this->_("Логи")],
-                ],
-            ];
-        }
-
         $user_id = $this->auth->getUserId();
 
         return [
@@ -518,21 +634,12 @@ class Handler extends Common {
     public function getConf(): array {
 
         return [
-            'name'  => $this->config?->system?->name,
-            'logo'  => $this->config?->system?->logo,
-            'lang'  => $this->config?->system?->lang,
-            'theme' => $this->config?->system?->theme?->toArray(),
+            'name'        => $this->config?->system?->name,
+            'logo'        => $this->config?->system?->logo,
+            'lang'        => $this->config?->system?->lang,
+            'theme'       => $this->config?->system?->theme?->toArray(),
+            'is_readonly' => $this->isReadOnlyDb(),
         ];
-    }
-
-
-    /**
-     * Обработка api запроса
-     * @return array|Response
-     */
-    public function processApi(): array|Response {
-
-        return [];
     }
 
 
@@ -684,41 +791,29 @@ class Handler extends Common {
 
     /**
      * @return array
+     * @throws Exception
      */
     private function getModules(): array {
 
         $modules      = [];
         $module_rows  = $this->modAdmin->tableModules->getRowsByActiveVisible();
-        $section_rows = $this->modAdmin->tableModulesSections->getRowsByActive();
 
         foreach ($module_rows as $module_row) {
             if ( ! $this->auth->isAllowed($module_row->name)) {
                 continue;
             }
 
-            $sections = [];
+            $module = $this->getModule($module_row->name);
 
-            foreach ($section_rows as $section_row) {
-                if ( ! $section_row->title ||
-                    $section_row->module_id != $module_row->id ||
-                    ! $this->auth->isAllowed("{$module_row->name}_{$section_row->name}")
-                ) {
-                    continue;
+            if ( ! empty($module['sections'])) {
+                foreach ($module['sections'] as $section_name => $section) {
+                    if ( ! $this->auth->isAllowed("{$module_row->name}_{$section_name}")) {
+                        unset($module['sections'][$section_name]);
+                    }
                 }
-
-                $sections[] = [
-                    'name'  => $section_row->name,
-                    'title' => $section_row->title,
-                ];
             }
 
-            $modules[] = [
-                'name'             => $module_row->name,
-                'title'            => $module_row->title,
-                'icon'             => $module_row->icon,
-                'is_visible_index' => (bool)$module_row->is_visible_index,
-                'sections'         => $sections,
-            ];
+            $modules[] = $module;
         }
 
         return $modules;
@@ -984,6 +1079,248 @@ class Handler extends Common {
         }
 
         return $result;
+    }
+
+
+    /**
+     * @return void
+     * @throws HttpException
+     */
+    private function checkRegistrationEnabled(): void {
+
+        if ( ! $this->isFeatureOn('registration')) {
+            throw new HttpException(403, $this->_('Регистрация отключена'), 'registration_disabled');
+        }
+    }
+
+
+    /**
+     * @return void
+     * @throws HttpException
+     */
+    private function checkRestoreEnabled(): void {
+
+        if ( ! $this->isFeatureOn('restore')) {
+            throw new HttpException(403, $this->_('Восстановление пароля отключено'), 'restore_disabled');
+        }
+    }
+
+
+    /**
+     * @param string $feature
+     * @return bool
+     */
+    private function isFeatureOn(string $feature): bool {
+
+        $system = $this->config?->system;
+
+        if ( ! $system instanceof Config) {
+            return true;
+        }
+
+        $data         = $system->toArray();
+        $feature_data = $data[$feature] ?? null;
+
+        if ( ! is_array($feature_data) || ! array_key_exists('on', $feature_data)) {
+            return true;
+        }
+
+        $value = $feature_data['on'];
+
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        return ! (string)$value
+                 |> trim(...)
+                 |> strtolower(...)
+                 |> (fn($x) => in_array($x, ['', '0', 'false', 'off', 'no'], true));
+    }
+
+
+    /**
+     * @param string $feature
+     * @return int
+     */
+    private function getCodeTtl(string $feature): int {
+
+        $system = $this->config?->system;
+
+        if ($system instanceof Config) {
+            $data  = $system->toArray();
+            $value = $data[$feature]['code_expiration'] ?? null;
+
+            if (is_numeric($value) && (int)$value > 0) {
+                return (int)$value;
+            }
+        }
+
+        return 900;
+    }
+
+
+    /**
+     * @return string
+     * @throws \Random\RandomException
+     */
+    private function generateCode(): string {
+
+        return sprintf('%06d', random_int(0, 999999));
+    }
+
+
+    /**
+     * @param string $email
+     * @return string
+     */
+    private function makeLoginFromEmail(string $email): string {
+
+        $login = strstr($email, '@', true);
+        $login = preg_replace('~[^a-zA-Z0-9_.-]~', '', (string)$login);
+        $login = trim((string)$login, '._-');
+
+        return $login !== '' ? mb_substr($login, 0, 240) : 'user';
+    }
+
+
+    /**
+     * @param string $login
+     * @return string
+     */
+    private function makeUniqueLogin(string $login): string {
+
+        $login = mb_substr($login, 0, 240);
+
+        if ($this->modAdmin->tableUsers->isUniqueLogin($login)) {
+            return $login;
+        }
+
+        for ($i = 1; $i <= 100; $i++) {
+            $candidate = mb_substr($login, 0, 235) . "_{$i}";
+
+            if ($this->modAdmin->tableUsers->isUniqueLogin($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return mb_substr($login, 0, 230) . '_' . random_int(1000, 99999);
+    }
+
+
+    /**
+     * @param Users  $user
+     * @param string $code
+     * @param int    $ttl
+     * @return void
+     */
+    private function setUserCode(Users $user, string $code, int $ttl): void {
+
+        $user->code = hash('sha256', $code);
+        $user->code_expired_at = date('Y-m-d H:i:s', time() + $ttl);
+        $user->save();
+    }
+
+
+    /**
+     * @param object $user
+     * @param string $code
+     * @return bool
+     */
+    private function isUserCodeValid(object $user, string $code): bool {
+
+        $token_hash = (string)($user->code ?? '');
+        $token_date = (string)($user->code_expired_at ?? '');
+
+        if ($token_hash === '' || $token_date === '') {
+            return false;
+        }
+
+        $expired_at = strtotime($token_date);
+
+        if ($expired_at === false || $expired_at < time()) {
+            return false;
+        }
+
+        return hash_equals($token_hash, hash('sha256', $code));
+    }
+
+
+    /**
+     * @param string $email
+     * @param string $code
+     * @param int    $ttl
+     * @param string $type
+     * @return void
+     * @throws HttpException|\Monolog\Handler\MissingExtensionException
+     */
+    private function sendUserCodeEmail(string $email, string $code, int $ttl, string $type): void {
+
+        $minutes = max(1, (int)ceil($ttl / 60));
+
+        if ($type === 'registration') {
+            $subject = $this->_('Код регистрации');
+            $intro   = $this->_('Ваш код для завершения регистрации:');
+        } else {
+            $subject = $this->_('Восстановление пароля');
+            $intro   = $this->_('Ваш код для восстановления пароля:');
+        }
+
+        $body = '<div style="font-family:Arial,sans-serif;font-size:16px;color:#222;">'
+            . '<p>' . $intro . '</p>'
+            . '<p style="font-size:28px;font-weight:bold;letter-spacing:4px;">' . $code . '</p>'
+            . '<p>' . $this->_('Код действует %s мин.', [(string)$minutes]) . '</p>'
+            . '</div>';
+
+        $result = (new Email())
+            ->to($email)
+            ->subject((string)$subject)
+            ->body($body)
+            ->send();
+
+        if ( ! empty($result['error'])) {
+            $this->log->error('Error send code email', ['email' => $email, 'error' => $result['error']]);
+
+            throw new HttpException(500, $this->_('Не удалось отправить письмо с кодом'), 'mail_error');
+        }
+    }
+
+
+    /**
+     * @param int    $user_id
+     * @param string $login
+     * @param string $fingerprint
+     * @return array
+     * @throws HttpException
+     * @throws \Exception
+     */
+    private function createAuthSession(int $user_id, string $login, string $fingerprint): array {
+
+        if ($this->isReadOnlyDb()) {
+            return [
+                'refresh_token' => $this->getRefreshToken($login, $user_id)->toString(),
+                'access_token'  => $this->getAccessToken($login, $user_id)->toString(),
+            ];
+        }
+
+        $user_session = $this->modAdmin->tableUsersSession->create([
+            'user_id'            => $user_id,
+            'fingerprint'        => $fingerprint,
+            'client_ip'          => $_SERVER['REMOTE_ADDR'] ?? '',
+            'agent_name'         => $_SERVER['HTTP_USER_AGENT'] ?? '',
+            'date_last_activity' => new Expression('NOW()'),
+        ]);
+
+        $refresh_token = $this->getRefreshToken($login, (int)$user_session->id);
+        $access_token  = $this->getAccessToken($login, (int)$user_session->id);
+
+        $user_session->token_hash   = crc32($refresh_token->toString());
+        $user_session->date_expired = $refresh_token->dateExpired()->format('Y-m-d H:i:s');
+        $user_session->save();
+
+        return [
+            'refresh_token' => $refresh_token->toString(),
+            'access_token'  => $access_token->toString(),
+        ];
     }
 
 

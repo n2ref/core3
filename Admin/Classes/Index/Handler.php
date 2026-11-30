@@ -80,7 +80,7 @@ class Handler extends Classes\Handler {
         }
 
         $connections = (new SysInfo\Database())->getConnections();
-        $connections = Tools::arrayMultisort($connections, [ 'Info' => 'desc' ]);
+        $connections = Tools::multisort($connections, ['Info' => 'desc' ]);
 
         $table->setData($connections);
 
@@ -117,7 +117,7 @@ class Handler extends Classes\Handler {
             $variables[$key]['search'] = "{$variable['name']}|{$variable['value']}";
         }
 
-        $variables = Tools::arrayMultisort($variables, [ 'name' => 'asc' ]);
+        $variables = Tools::multisort($variables, ['name' => 'asc' ]);
 
         $table->setData($variables);
         return $table->getResult();
@@ -149,7 +149,7 @@ class Handler extends Classes\Handler {
 
 
         $connections = (new SysInfo\Server())->getProcessList();
-        $connections = Tools::arrayMultisort($connections, [
+        $connections = Tools::multisort($connections, [
             'cpu' => 'desc'
         ]);
 
