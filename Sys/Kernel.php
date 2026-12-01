@@ -58,7 +58,7 @@ class Kernel extends System {
 
         if (PHP_SAPI === 'cli') {
             //определяем имя секции для cli режима
-            $options = getopt('m:e:p:l:nct:avhd', [
+            $options = getopt('m:e:p:l:nct:avhdiu', [
                 'module:',
                 'method:',
                 'param:',
@@ -68,6 +68,9 @@ class Kernel extends System {
                 'modules',
                 'composer',
                 'ipdb',
+                'install',
+                'update',
+                'uninstall',
                 'host',
                 'version',
                 'help',
@@ -292,6 +295,36 @@ class Kernel extends System {
 
             } catch (Exception $e) {
                 $this->log->error('Error download ipdb', $e);
+                $result = $e->getMessage() . PHP_EOL;
+            }
+
+        // Install core (Rowan/Migrate) into the database from config
+        } elseif (isset($options['i']) || isset($options['install'])) {
+            try {
+                $result = $cli->installCore();
+
+            } catch (\Throwable $e) {
+                $this->log->error('Error install core', $e);
+                $result = $e->getMessage() . PHP_EOL;
+            }
+
+        // Uninstall core (rollback of installed migrations) from the database from config
+        } elseif (isset($options['uninstall'])) {
+            try {
+                $result = $cli->uninstallCore();
+
+            } catch (\Throwable $e) {
+                $this->log->error('Error uninstall core', $e);
+                $result = $e->getMessage() . PHP_EOL;
+            }
+
+        // Update core (run new migrations) in the database from config
+        } elseif (isset($options['u']) || isset($options['update'])) {
+            try {
+                $result = $cli->updateCore();
+
+            } catch (\Throwable $e) {
+                $this->log->error('Error update core', $e);
                 $result = $e->getMessage() . PHP_EOL;
             }
 

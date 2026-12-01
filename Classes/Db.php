@@ -60,7 +60,7 @@ class Db extends System {
      * @return Db\Adapter
      * @throws DbException
      */
-    protected function initConnection(string $connection_name = 'base'): Db\Adapter {
+    protected function initConnection(string $connection_name = 'main'): Db\Adapter {
 
         $settings = $this->config?->system?->db?->{$connection_name}?->toArray();
 

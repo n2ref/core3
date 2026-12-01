@@ -12,7 +12,7 @@ return new class extends Migration {
      */
     public function up(): void {
 
-        Schema::create('core_controls', function (Blueprint $table) {
+        $this->createTable('core_controls', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('table_name', 255);
             $table->string('row_id', 60);
@@ -28,7 +28,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_modules', function (Blueprint $table) {
+        $this->createTable('core_modules', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('name', 255);
             $table->string('vendor', 255)->nullable();
@@ -53,7 +53,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_modules_available', function (Blueprint $table) {
+        $this->createTable('core_modules_available', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('name', 255);
             $table->string('vendor', 255)->nullable();
@@ -77,7 +77,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_modules_available_versions', function (Blueprint $table) {
+        $this->createTable('core_modules_available_versions', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('module_id');
             $table->enum('type', ['file', 'repo']);
@@ -99,7 +99,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_modules_sections', function (Blueprint $table) {
+        $this->createTable('core_modules_sections', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('module_id');
             $table->string('name', 255);
@@ -121,7 +121,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_options', function (Blueprint $table) {
+        $this->createTable('core_options', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('parent_id');
             $table->string('code', 255);
@@ -142,7 +142,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_settings', function (Blueprint $table) {
+        $this->createTable('core_settings', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('module', 255)->nullable();
             $table->string('code', 255);
@@ -165,7 +165,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_roles', function (Blueprint $table) {
+        $this->createTable('core_roles', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('title', 255);
             $table->string('description', 255)->nullable();
@@ -183,7 +183,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_users', function (Blueprint $table) {
+        $this->createTable('core_users', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('role_id')->nullable();
             $table->string('login', 255);
@@ -219,7 +219,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_users_data', function (Blueprint $table) {
+        $this->createTable('core_users_data', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('user_id');
             $table->string('name', 255);
@@ -235,7 +235,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_users_files', function (Blueprint $table) {
+        $this->createTable('core_users_files', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('ref_id');
             $table->string('name', 255);
@@ -264,7 +264,7 @@ return new class extends Migration {
             $table->collation('utf8mb4_unicode_ci');
         });
 
-        Schema::create('core_users_sessions', function (Blueprint $table) {
+        $this->createTable('core_users_sessions', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('user_id');
             $table->string('fingerprint', 255);
@@ -318,5 +318,18 @@ return new class extends Migration {
         Schema::dropIfExists('core_users_sessions');
         Schema::dropIfExists('core_users');
         Schema::dropIfExists('core_roles');
+    }
+
+
+    /**
+     * @param string   $table
+     * @param \Closure $callback
+     * @return void
+     */
+    private function createTable(string $table, \Closure $callback): void {
+
+        if ( ! Schema::hasTable($table)) {
+            Schema::create($table, $callback);
+        }
     }
 };

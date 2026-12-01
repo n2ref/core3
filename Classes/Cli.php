@@ -1,9 +1,9 @@
 <?php
 namespace Rowan\Classes;
+use Rowan\Classes\Cli\Migration;
 use Rowan\Classes\Worker;
 use Rowan\Exceptions\DbException;
 use Rowan\Exceptions\Exception;
-use Laminas\Cache\Exception\ExceptionInterface;
 
 /**
  *
@@ -16,7 +16,7 @@ class Cli extends Common {
      */
     public function getOptions(): array {
 
-        $options = getopt('m:e:p:l:nct:avhd', [
+        $options = getopt('m:e:p:l:nct:avhdiu', [
             'module:',
             'method:',
             'param:',
@@ -26,6 +26,9 @@ class Cli extends Common {
             'modules',
             'composer',
             'ipdb',
+            'install',
+            'update',
+            'uninstall',
             'host',
             'version',
             'help',
@@ -56,6 +59,9 @@ class Cli extends Common {
             " -d                             Daemonize worker",
             "       --worker-stop            Stop worker",
             "       --ipdb                   Download latest DB-IP city-lite mmdb database",
+            " -i    --install                Install core (Rowan/Migrate) into the database from config",
+            " -u    --update                 Update core by running new migrations from Rowan/Migrate",
+            "       --uninstall              Uninstall core from the database (run down of installed migrations)",
             " -c    --composer               Control composer",
             " -h    --help                   Help info",
             " -v    --version                Version info",
@@ -67,6 +73,12 @@ class Cli extends Common {
             "php index.php --composer --param update",
             "php index.php --composer --param search --param monolog",
             "php index.php --ipdb",
+            "php index.php --install",
+            "php index.php --install --host site.com",
+            "php index.php --update",
+            "php index.php --update --host site.com",
+            "php index.php --uninstall",
+            "php index.php --uninstall --host site.com",
             "php index.php --version",
             "php index.php --cli-methods",
         ]);
@@ -198,25 +210,52 @@ class Cli extends Common {
 
 
     /**
+     * Установка ядра системы (миграции Rowan/Migrate) в базу данных из конфига
+     * @return string
+     * @throws Exception
+     */
+    public function installCore(): string {
+
+        return new Migration()->install();
+    }
+
+
+    /**
+     * Обновление ядра системы (запуск новых миграций Rowan/Migrate)
+     * @return string
+     * @throws Exception
+     */
+    public function updateCore(): string {
+
+        return new Migration()->update();
+    }
+
+
+    /**
+     * Удаление ядра системы из базы данных из конфига (откат установленных миграций)
+     * @return string
+     * @throws Exception
+     */
+    public function uninstallCore(): string {
+
+        return new Migration()->uninstall();
+    }
+
+
+    /**
      * Getting information about available system methods
      * @return string
-     * @throws \ReflectionException|DbException
+     * @throws \ReflectionException|DbException|Exception
      */
     public function getCliMethods(): string {
 
         $cli_modules = [];
-        $modules     = $this->db->fetchAll("
-            SELECT m.name,
-                   m.title
-            FROM core_modules AS m
-            WHERE m.is_active = 1
-            ORDER BY m.seq
-        ");
+        $modules     = $this->modAdmin->tableModules->getRowsByActive();
 
         if ( ! empty($modules)) {
             foreach ($modules as $module) {
-                $location        = $this->getModuleLocation($module['name']);
-                $controller_name = '\\Rowan\\Mod\\' . ucfirst($module['name']) . '\\Cli';
+                $location        = $this->getModuleLocation($module->name);
+                $controller_name = '\\Rowan\\Mod\\' . ucfirst($module->name) . '\\Cli';
                 $controller_path = "{$location}/Cli.php";
 
                 if ( ! file_exists($controller_path)) {
@@ -241,7 +280,7 @@ class Cli extends Common {
                                     $params[] = '$'.$reflection_param->getName();
                                 }
                             }
-                            $cli_modules[$module['name']][$mod_method] = [
+                            $cli_modules[$module->name][$mod_method] = [
                                 'doc'    => $reflection->getDocComment(),
                                 'params' => $params
                             ];
@@ -271,7 +310,7 @@ class Cli extends Common {
      * Запуск менеджера задач
      * @param bool $is_daemonize
      * @return void
-     * @throws Exception|ExceptionInterface
+     * @throws Exception
      */
     public function startWorkerManager(bool $is_daemonize = false): void {
 
@@ -303,7 +342,7 @@ class Cli extends Common {
      * Перезапуск менеджера задач
      * @param bool $force
      * @return bool
-     * @throws Exception|ExceptionInterface
+     * @throws Exception
      */
     public function restartWorkerManager(bool $force = false): bool {
 
@@ -329,7 +368,6 @@ class Cli extends Common {
      * @param array  $params
      * @return string
      * @throws DbException
-     * @throws ExceptionInterface
      * @throws Exception
      */
     public function startCliMethod(string $module, string $method, array $params = []): string {

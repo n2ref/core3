@@ -26,6 +26,15 @@ class Adapter {
 
 
     /**
+     * @return Manager
+     */
+    public function getManager(): Manager {
+
+        return $this->manager;
+    }
+
+
+    /**
      * @param string            $sql
      * @param array|string|null $parameters
      * @return array
