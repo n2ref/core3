@@ -90,7 +90,7 @@ class Client extends System {
             return true;
         }
 
-        $cmd = sprintf('%s %s --worker-start', $this->php_path, $this->file_index);
+        $cmd = sprintf('%s %s --start-worker', $this->php_path, $this->file_index);
 
         if ($this->config->system?->host) {
             $cmd .= sprintf(" -t %s", $this->config->system->host);
@@ -125,7 +125,7 @@ class Client extends System {
             return true;
         }
 
-        $cmd = sprintf('%s %s --worker-stop', $this->php_path, $this->file_index);
+        $cmd = sprintf('%s %s --stop-worker', $this->php_path, $this->file_index);
 
         if ($force) {
             $cmd .= " -p 1";

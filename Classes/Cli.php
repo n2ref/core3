@@ -15,20 +15,25 @@ class Cli extends Common {
      */
     public function getOptions(): array {
 
-        $options = getopt('m:e:p:l:nct:avhdiu', [
+        $options = getopt('m:e:p:l:nct:avhdi', [
             'module:',
             'method:',
             'param:',
-            'cli-methods',
-            'worker-start',
-            'worker-stop',
-            'modules',
+            'section:',
+            'methods',
+            'installed-modules',
+            'start-worker',
+            'stop-worker',
+            'restart-worker',
             'composer',
-            'ipdb',
+            'download-ipdb',
             'install',
-            'update',
-            'uninstall',
-            'host',
+            'migrate',
+            'migrate-all',
+            'rollback',
+            'limit:',
+            'file:',
+            'pretend',
             'version',
             'help',
         ]);
@@ -43,43 +48,104 @@ class Cli extends Common {
      */
     public function getHelp(): string {
 
-        return implode(PHP_EOL, [
-            'Core 3',
+        $rows = static function (array $items): string {
+            $lines = [];
+
+            foreach ($items as [$flag, $description]) {
+                $lines[] = '  ' . str_pad($flag, 28) . $description;
+            }
+
+            return implode(PHP_EOL, $lines);
+        };
+
+        $section = static function (string $title, string $body): string {
+            return $title . PHP_EOL . $body;
+        };
+
+        $examples = static function (array $groups): string {
+            $lines = [];
+
+            foreach ($groups as $title => $commands) {
+                $lines[] = '  ' . $title;
+
+                foreach ($commands as $command) {
+                    $lines[] = '    ' . $command;
+                }
+
+                $lines[] = '';
+            }
+
+            return rtrim(implode(PHP_EOL, $lines));
+        };
+
+        return implode(PHP_EOL . PHP_EOL, [
+            'Rowan CLI',
             'Usage: php index.php [OPTIONS]',
-            '',
-            'Optional arguments:',
-            " -m    --module                 Module name",
-            " -e    --method                 Cli method name",
-            " -p    --param                  Parameter in command",
-            " -t    --host                   Section name in config file",
-            " -l    --cli-methods            Getting information about available system methods",
-            " -n    --modules                Getting information about installed modules",
-            "       --worker-start           Start worker",
-            " -d                             Daemonize worker",
-            "       --worker-stop            Stop worker",
-            "       --ipdb                   Download latest DB-IP city-lite mmdb database",
-            " -i    --install                Install core (Rowan/Migrate) into the database from config",
-            " -u    --update                 Update core by running new migrations from Rowan/Migrate",
-            "       --uninstall              Uninstall core from the database (run down of installed migrations)",
-            " -c    --composer               Control composer",
-            " -h    --help                   Help info",
-            " -v    --version                Version info",
-            '',
-            "Examples of usage:",
-            "php index.php --module cron --method run",
-            "php index.php --module cron --method run --host site.com",
-            "php index.php --module cron --method runJob --param 123 --param abc",
-            "php index.php --composer --param update",
-            "php index.php --composer --param search --param monolog",
-            "php index.php --ipdb",
-            "php index.php --install",
-            "php index.php --install --host site.com",
-            "php index.php --update",
-            "php index.php --update --host site.com",
-            "php index.php --uninstall",
-            "php index.php --uninstall --host site.com",
-            "php index.php --version",
-            "php index.php --cli-methods",
+
+            $section('SYSTEM', $rows([
+                ['-t, --section=NAME',      'Config section name'],
+                ['-l, --methods',           'List available system methods'],
+                ['-n, --installed-modules', 'List installed modules'],
+                ['    --download-ipdb',     'Download latest DB-IP city-lite mmdb database'],
+                ['-v, --version',           'Show version'],
+                ['-h, --help',              'Show this help'],
+            ])),
+
+            $section('MODULES', $rows([
+                ['-m, --module=NAME', 'Module name (also selects module for --install/--migrate)'],
+                ['-e, --method=NAME', 'CLI method name'],
+                ['-p, --param=VALUE', 'Parameter for the command (repeatable)'],
+            ])),
+
+            $section('WORKERS', $rows([
+                ['    --start-worker',   'Start worker'],
+                ['-d',                   'Daemonize worker'],
+                ['    --stop-worker',    'Stop worker'],
+                ['    --restart-worker', 'Restart worker'],
+            ])),
+
+            $section('DATABASE / MIGRATIONS', $rows([
+                ['-i, --install',     'Install core or module'],
+                ['    --migrate',     'Run or roll back migrations of core or module'],
+                ['    --migrate-all', 'Run migrations of core and all registered modules'],
+                ['    --rollback',    'Roll back the last batch (with --migrate)'],
+                ['    --limit=N',     'Number of migrations to run or roll back'],
+                ['    --file=PATH',   'Migration file (relative to Migrate)'],
+                ['    --pretend',     'Show SQL without executing (dry run)'],
+            ])),
+
+            $section('COMPOSER', $rows([
+                ['-c, --composer', 'Control composer'],
+            ])),
+
+            $section('EXAMPLES', $examples([
+                'Modules' => [
+                    'php index.php --module cron --method run',
+                    'php index.php --module cron --method run --section site.com',
+                    'php index.php --module cron --method runJob --param 123 --param abc',
+                ],
+                'Migrations' => [
+                    'php index.php --install',
+                    'php index.php --install --module=cron',
+                    'php index.php --migrate',
+                    'php index.php --migrate --limit=1',
+                    'php index.php --migrate --file=2026-07-01_000000_example.php',
+                    'php index.php --migrate --rollback',
+                    'php index.php --migrate --rollback --limit=1',
+                    'php index.php --migrate-all',
+                    'php index.php --migrate-all --pretend',
+                ],
+                'Composer' => [
+                    'php index.php --composer --param update',
+                    'php index.php --composer --param search --param monolog',
+                ],
+                'System' => [
+                    'php index.php --installed-modules',
+                    'php index.php --methods',
+                    'php index.php --download-ipdb',
+                    'php index.php --version',
+                ],
+            ])),
         ]);
     }
 
@@ -201,35 +267,38 @@ class Cli extends Common {
 
 
     /**
-     * Установка ядра системы (миграции Rowan/Migrate) в базу данных из конфига
+     * Установка ядра системы или модуля
+     * @param array $options
      * @return string
      * @throws Exception
      */
-    public function installCore(): string {
+    public function installCore(array $options = []): string {
 
-        return new Migration()->install();
+        return new Migration()->install($options);
     }
 
 
     /**
-     * Обновление ядра системы (запуск новых миграций Rowan/Migrate)
+     * Накат и откат миграций ядра системы (Rowan/Migrate)
+     * @param array $options
      * @return string
      * @throws Exception
      */
-    public function updateCore(): string {
+    public function migrateCore(array $options): string {
 
-        return new Migration()->update();
+        return new Migration()->migrate($options);
     }
 
 
     /**
-     * Удаление ядра системы из базы данных из конфига (откат установленных миграций)
+     * Накат миграций ядра и всех модулей до последней версии
+     * @param array $options
      * @return string
      * @throws Exception
      */
-    public function uninstallCore(): string {
+    public function migrateAllCore(array $options = []): string {
 
-        return new Migration()->uninstall();
+        return new Migration()->migrateAll($options);
     }
 
 

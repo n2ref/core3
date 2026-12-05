@@ -58,28 +58,33 @@ class Kernel extends System {
 
         if (PHP_SAPI === 'cli') {
             //определяем имя секции для cli режима
-            $options = getopt('m:e:p:l:nct:avhdiu', [
+            $options = getopt('m:e:p:l:nct:avhdi', [
                 'module:',
                 'method:',
                 'param:',
-                'cli-methods',
-                'worker-start',
-                'worker-stop',
-                'modules',
+                'section:',
+                'methods',
+                'installed-modules',
+                'start-worker',
+                'stop-worker',
+                'restart-worker',
                 'composer',
-                'ipdb',
+                'download-ipdb',
                 'install',
-                'update',
-                'uninstall',
-                'host',
+                'migrate',
+                'migrate-all',
+                'rollback',
+                'limit:',
+                'file:',
+                'pretend',
                 'version',
                 'help',
             ]);
 
-            if (( ! empty($options['host']) && is_string($options['host'])) ||
+            if (( ! empty($options['section']) && is_string($options['section'])) ||
                 ( ! empty($options['t']) && is_string($options['t']))
             ) {
-                $_SERVER['SERVER_NAME'] = ! empty($options['host']) ? $options['host'] : $options['t'];
+                $_SERVER['SERVER_NAME'] = ! empty($options['section']) ? $options['section'] : $options['t'];
             }
 
             // если выполняется действие с кампоузером, то дальше исполнять код не нужно
@@ -229,7 +234,7 @@ class Kernel extends System {
             $result = $this->config?->system?->version ?? '--';
 
         // Getting information about installed modules
-        } elseif (isset($options['n']) || isset($options['modules'])) {
+        } elseif (isset($options['n']) || isset($options['installed-modules'])) {
             $result = $cli->getInstalledModules();
 
         // Control composer
@@ -245,7 +250,7 @@ class Kernel extends System {
             }
 
         // Download latest DB-IP geolocation database
-        } elseif (isset($options['ipdb'])) {
+        } elseif (isset($options['download-ipdb'])) {
             try {
                 $result = $cli->downloadIpDb();
 
@@ -254,38 +259,38 @@ class Kernel extends System {
                 $result = $e->getMessage() . PHP_EOL;
             }
 
-        // Install core (Rowan/Migrate) into the database from config
+        // Install core or module into the database from config
         } elseif (isset($options['i']) || isset($options['install'])) {
             try {
-                $result = $cli->installCore();
+                $result = $cli->installCore($options);
 
             } catch (\Throwable $e) {
                 $this->log->error('Error install core', $e);
                 $result = $e->getMessage() . PHP_EOL;
             }
 
-        // Uninstall core (rollback of installed migrations) from the database from config
-        } elseif (isset($options['uninstall'])) {
+        // Run migrations of core and all modules to the latest version
+        } elseif (isset($options['migrate-all'])) {
             try {
-                $result = $cli->uninstallCore();
+                $result = $cli->migrateAllCore($options);
 
             } catch (\Throwable $e) {
-                $this->log->error('Error uninstall core', $e);
+                $this->log->error('Error migrate all', $e);
                 $result = $e->getMessage() . PHP_EOL;
             }
 
-        // Update core (run new migrations) in the database from config
-        } elseif (isset($options['u']) || isset($options['update'])) {
+        // Run or roll back core or module migrations
+        } elseif (isset($options['migrate'])) {
             try {
-                $result = $cli->updateCore();
+                $result = $cli->migrateCore($options);
 
             } catch (\Throwable $e) {
-                $this->log->error('Error update core', $e);
+                $this->log->error('Error migrate core', $e);
                 $result = $e->getMessage() . PHP_EOL;
             }
 
         // Getting information about available system methods
-        } elseif (isset($options['l']) || isset($options['cli-methods'])) {
+        } elseif (isset($options['l']) || isset($options['methods'])) {
             $result = $cli->getCliMethods();
 
         // Module run method
@@ -301,12 +306,12 @@ class Kernel extends System {
             $result = $cli->startCliMethod($module, $method, $params);
 
         // Start daemon worker manager
-        } elseif (isset($options['worker-start'])) {
+        } elseif (isset($options['start-worker'])) {
             $is_daemonize = isset($options['d']);
             $cli->startWorkerManager($is_daemonize);
 
         // Start daemon worker manager
-        } elseif (isset($options['worker-stop'])) {
+        } elseif (isset($options['stop-worker'])) {
             $params = $options['param'] ?? (isset($options['p']) ? $options['p'] : false);
             $params = $params === false ? [] : (is_array($params) ? $params : array($params));
 
@@ -316,7 +321,7 @@ class Kernel extends System {
                 : "Failed to stop the process";
 
         // Restart daemon worker manager
-        } elseif (isset($options['worker-restart'])) {
+        } elseif (isset($options['restart-worker'])) {
             $params = $options['param'] ?? (isset($options['p']) ? $options['p'] : false);
             $params = $params === false ? [] : (is_array($params) ? $params : array($params));
 
