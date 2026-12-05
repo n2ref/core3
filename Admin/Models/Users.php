@@ -62,7 +62,7 @@ class Users extends Common {
     public function getUsersAdmins(): array {
 
         $users = $this->modAdmin->tableUsers->fetchAll([
-            'is_admin' => '1'
+            'is_admin' => true
         ]);
 
         return $users->toArray();
@@ -130,12 +130,11 @@ class Users extends Common {
 
         $this->db->beginTransaction();
         try {
-            $this->modAdmin->tableUsers->insert($data);
+            $user = $this->modAdmin->tableUsers->create($data);
 
-            $user_id = $this->modAdmin->tableUsers->getLastInsertValue();
+            $user_id = (int)$user->getKey();
 
             if ( ! empty($data['avatar_type']) && $data['avatar_type'] == 'generate') {
-                $user = $this->modAdmin->tableUsers->getRowById($user_id);
                 (new Files())->generateAvatar($user);
             }
 
@@ -169,7 +168,7 @@ class Users extends Common {
 
             foreach ($fields as $field) {
                 if (array_key_exists($field, $data) &&
-                    (is_string($data[$field]) || is_numeric($data[$field]) || is_null($data[$field]))
+                    (is_string($data[$field]) || is_numeric($data[$field]) || is_bool($data[$field]) || is_null($data[$field]))
                 ) {
                     $user->{$field} = $data[$field];
 
@@ -209,8 +208,8 @@ class Users extends Common {
                 $row->save();
             }
 
-        } else {
-            $this->modAdmin->tableUsersData->insert([
+        } elseif ( ! is_null($data)) {
+            $this->modAdmin->tableUsersData->create([
                 'user_id' => $user_id,
                 'name'    => $name,
                 'value'   => json_encode($data),

@@ -18,6 +18,10 @@ class ModulesSections extends Table {
 
     protected $table = 'core_modules_sections';
 
+    protected $casts = [
+        'is_active' => 'boolean',
+    ];
+
 
     /**
      * @return Collection

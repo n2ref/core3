@@ -531,7 +531,7 @@ class Common extends Db {
             if ( ! isset($is_active)) {
                 $module = $this->modAdmin->tableModules->getRowByName($module_name);
 
-                $is_active = $module?->is_active == '1';
+                $is_active = $module?->is_active == true;
 
                 if ($module) {
                     $this->cache->save($key, $is_active, ['rowan_mod']);

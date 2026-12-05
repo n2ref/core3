@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 namespace Rowan\Admin\Classes\Settings;
 use Rowan\Classes\Response;
 use Rowan\Classes;
@@ -7,8 +7,8 @@ use Rowan\Exceptions\DbException;
 use Rowan\Exceptions\Exception;
 use Rowan\Exceptions\HttpException;
 use Rowan\Classes\Table;
-use CoreUI\Table\Adapters\Mysql\Search;;
-use Laminas\Db\Sql\Select;
+use Rowan\Classes\Db\Dialect;
+use Illuminate\Database\Eloquent\Builder;
 
 
 /**
@@ -46,9 +46,9 @@ class Handler extends Classes\Handler {
 
         if ($search && is_array($search)) {
             $table->setSearch($search, [
-                'title'     => (new Search\Like())->setField('s.title'),
-                'code'      => (new Search\Like())->setField("s.code"),
-                'is_active' => (new Search\Equal())->setField('s.is_active'),
+                'title'     => $table->getSearchLike()->setField('s.title'),
+                'code'      => $table->getSearchLike()->setField("s.code"),
+                'is_active' => $table->getSearchEqual()->setField('s.is_active IS TRUE'),
             ]);
         }
 
@@ -142,7 +142,7 @@ class Handler extends Classes\Handler {
             throw new HttpException(400, $this->_('Указанная настройка не найдена'));
         }
 
-        $setting->is_active = $controls['checked'] == 'Y' ? 1 : 0;
+        $setting->is_active = $controls['checked'] == 'Y';
         $setting->save();
 
         return $this->getResponseSuccess([
@@ -260,8 +260,8 @@ class Handler extends Classes\Handler {
      */
     public function getModules(): array {
 
-        $roles_all = $this->modAdmin->tableModules->fetchPairs('id', 'title', function (Select $select) {
-            $select->order('title');
+        $roles_all = $this->modAdmin->tableModules->fetchPairs('id', 'title', function (Builder $select) {
+            $select->orderBy('title');
         });
 
         $roles = [];

@@ -1,5 +1,6 @@
 <?php
 namespace Rowan\Admin\Classes\Index;
+use CoreUI\Table\Exception;
 use Rowan\Classes;
 use Rowan\Classes\Tools;
 use CoreUI\Table;
@@ -67,20 +68,28 @@ class Handler extends Classes\Handler {
 
     /**
      * @return array
+     * @throws Table\Exception
      */
     public function getDbConnections(): array {
 
-        $table = new Table\Adapters\Data();
+        $table = new Table\Data();
         $table->setPageCount(0);
 
         $sort = $this->request->getQuery('sort');
 
         if ($sort && is_array($sort)) {
-            $table->setSort($sort);
+            $table->setSort($sort, [
+                'Id'    => 'Id',
+                'User'  => 'User',
+                'Host'  => 'Host',
+                'db'    => 'db',
+                'Time'  => 'Time',
+                'State' => 'State',
+                'Info'  => 'Info',
+            ]);
         }
 
         $connections = (new SysInfo\Database())->getConnections();
-        $connections = Tools::multisort($connections, ['Info' => 'desc' ]);
 
         $table->setData($connections);
 
@@ -90,10 +99,11 @@ class Handler extends Classes\Handler {
 
     /**
      * @return array
+     * @throws Exception
      */
     public function getDbVariables(): array {
 
-        $table = new Table\Adapters\Data();
+        $table = new Table\Data();
         $table->setPageCount(0);
 
         $sort = $this->request->getQuery('sort');
@@ -126,10 +136,11 @@ class Handler extends Classes\Handler {
 
     /**
      * @return array
+     * @throws Exception
      */
     public function getSystemProcessRecords(): array {
 
-        $table = new Table\Adapters\Data();
+        $table = new Table\Data();
         $table->setPageCount(0);
 
         $sort = $this->request->getQuery('sort');

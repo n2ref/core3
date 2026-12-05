@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 namespace Rowan\Admin\Tables;
 use Rowan\Classes\Db\Table;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -16,8 +16,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string lname
  * @property string mname
  * @property string avatar_type
- * @property int    is_active
- * @property int    is_admin
+ * @property bool   is_active
+ * @property bool   is_admin
  * @property int    deleted_at
  * @property string created_at
  * @property string updated_at
@@ -27,6 +27,11 @@ class Users extends Table {
     use SoftDeletes;
 
 	protected $table = "core_users";
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'is_admin'  => 'boolean',
+    ];
 
 
     /**
@@ -42,12 +47,12 @@ class Users extends Table {
             }
 
             if ($row->isDirty('is_active')) {
-                $this->event($this->getTable() . '_pre_active', [
+                $row->event('core_users_pre_active', [
                     'user' => $row->toArray(),
                 ]);
             }
 
-            $this->event($this->getTable() . '_pre_update', [
+            $row->event('core_users_pre_update', [
                 'user' => $row->toArray(),
             ]);
         });
@@ -57,12 +62,12 @@ class Users extends Table {
         static::updated(function (Users $row) {
 
             if ($row->isDirty('is_active')) {
-                $this->event($this->getTable() . '_post_active', [
+                $row->event('core_users_post_active', [
                     'user' => $row->toArray(),
                 ]);
             }
 
-            $this->event($this->getTable() . '_post_update', [
+            $row->event('core_users_post_update', [
                 'user' => $row->toArray(),
             ]);
         });
@@ -70,16 +75,16 @@ class Users extends Table {
 
         // Событие ПЕРЕД удалением
         static::deleting(function (Users $row) {
-            $this->event($this->getTable() . '_pre_delete', [
+            $row->event('core_users_pre_delete', [
                 'user' => $row->toArray(),
             ]);
         });
 
 
         // Событие ПОСЛЕ удалением
-        static::deleting(function (Users $row) {
+        static::deleted(function (Users $row) {
 
-            $this->event($this->getTable() . '_post_delete', [
+            $row->event('core_users_post_delete', [
                 'user' => $row->toArray(),
             ]);
         });
@@ -90,7 +95,7 @@ class Users extends Table {
 
             $row->name = trim("{$row->lname} {$row->fname} {$row->mname}");
 
-            $this->event($this->getTable() . '_pre_insert', [
+            $row->event('core_users_pre_insert', [
                 'user' => $row->toArray(),
             ]);
         });

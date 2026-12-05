@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 namespace Rowan\Admin\Classes\Roles;
 use Rowan\Classes;
 use Rowan\Classes\Request;
@@ -291,7 +291,7 @@ class Handler extends Classes\Handler {
             throw new HttpException(400, $this->_("Указанный пользователь не найден"));
         }
 
-        $user->is_active = $controls['checked'];
+        $user->is_active = $controls['checked'] == '1';
         $user->save();
 
         return $this->getResponseSuccess([
@@ -333,11 +333,11 @@ class Handler extends Classes\Handler {
 
 
     /**
-     * @param Classes\Db\Row $role
+     * @param \Rowan\Admin\Tables\Roles $role
      * @param array $access_role
      * @return array
      */
-    private function getPrivilegesRole(Classes\Db\Row $role, array $access_role): array {
+    private function getPrivilegesRole(\Rowan\Admin\Tables\Roles $role, array $access_role): array {
 
         $privileges = $role->privileges ? json_decode($role->privileges, true) : [];
 

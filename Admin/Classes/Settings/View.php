@@ -114,7 +114,7 @@ class View extends Common {
             'title'     => $setting->title,
             'value'     => $setting->value,
             'note'      => $setting->note,
-            'is_active' => $setting->is_active,
+            'is_active' => (int)$setting->is_active,
         ]);
 
 

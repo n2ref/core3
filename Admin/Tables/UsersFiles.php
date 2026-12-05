@@ -2,7 +2,7 @@
 namespace Rowan\Admin\Tables;
 use Rowan\Classes\Db\RowFile;
 use Rowan\Classes\Db\TableFiles;
-use Laminas\Db\Sql\Select;
+
 
 /**
  *
@@ -21,18 +21,16 @@ class UsersFiles extends TableFiles {
      */
 	public function getRowsByUser(int $user_id, string $object_type = null, int $limit = 0):? RowFile {
 
-        $results = $this->select(function (Select $select) use ($user_id, $object_type, $limit) {
-            $select->where(['ref_id' => $user_id]);
+        $query = $this->newQuery()->where('ref_id', $user_id);
 
-            if ($object_type) {
-                $select->where(['object_type' => $object_type]);
-            }
+        if ($object_type) {
+            $query->where('object_type', $object_type);
+        }
 
-            if ($limit > 0) {
-                $select->limit($limit);
-            }
-        });
+        if ($limit > 0) {
+            $query->limit($limit);
+        }
 
-        return $results->current();
+        return $query->first();
 	}
 }

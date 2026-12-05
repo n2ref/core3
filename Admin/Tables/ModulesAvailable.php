@@ -1,10 +1,7 @@
 <?php
 namespace Rowan\Admin\Tables;
 use Rowan\Classes\Db\Table;
-use Laminas\Db\ResultSet\AbstractResultSet;
-use Laminas\Db\ResultSet\ResultSetInterface;
-use Laminas\Db\Sql\Expression;
-use Laminas\Db\Sql\Select;
+use Illuminate\Database\Eloquent\Collection;
 
 
 /**
@@ -18,17 +15,16 @@ class ModulesAvailable extends Table {
     /**
      * @param string      $name
      * @param string|null $vendor
-     * @return AbstractResultSet
+     * @return Collection
      */
-    public function getRowsByNameVendor(string $name, string $vendor = null): AbstractResultSet {
+    public function getRowsByNameVendor(string $name, ?string $vendor = null): Collection {
 
-        return $this->select(function (Select $select) use ($name, $vendor) {
-            $select->where([ 'name'   => $name ]);
-
-            if ($vendor) {
-                $select->where([ 'vendor' => $vendor ]);
-            }
-        });
+        return $this->newQuery()
+            ->where('name', $name)
+            ->when($vendor, function ($query) use ($vendor) {
+                $query->where('vendor', $vendor);
+            })
+            ->get();
     }
 
 
@@ -37,13 +33,6 @@ class ModulesAvailable extends Table {
      */
     public function getCount(): int {
 
-        $result = $this->select(function (Select $select) {
-            $select->columns([
-                'id'    => new Expression('0'),
-                'count' => new Expression('COUNT(1)'),
-            ]);
-        });
-
-        return (int)($result->current()->count ?? 0);
+        return $this->newQuery()->count();
     }
 }

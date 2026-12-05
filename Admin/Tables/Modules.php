@@ -1,12 +1,8 @@
 <?php
 namespace Rowan\Admin\Tables;
-use Rowan\Classes\Db\Row;
 use Rowan\Classes\Db\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
-use Laminas\Db\ResultSet\ResultSetInterface;
-use Laminas\Db\Sql\Expression;
-use Laminas\Db\Sql\Select;
 
 
 /**
@@ -29,6 +25,13 @@ use Laminas\Db\Sql\Select;
 class Modules extends Table {
 
     protected $table = 'core_modules';
+
+    protected $casts = [
+        'is_active'        => 'boolean',
+        'is_visible'       => 'boolean',
+        'is_visible_index' => 'boolean',
+        'isset_updates'    => 'boolean',
+    ];
 
 
     /**
@@ -84,8 +87,8 @@ class Modules extends Table {
     public function getRowsByActiveVisible(): Collection {
 
         return $this->newQuery()
-            ->where('is_active', 1)
-            ->where('is_visible', 1)
+            ->where('is_active', true)
+            ->where('is_visible', true)
             ->orderBy('seq')
             ->get();
     }
@@ -98,10 +101,9 @@ class Modules extends Table {
     public function getMaxSeq(): int {
 
         $max = $this->newQuery()
-            ->max('seq')
-            ->first();
+            ->max('seq');
 
-        return $max?->seq ?: 0;
+        return (int)$max ?: 0;
     }
 
 

@@ -1,18 +1,12 @@
-<?php
+﻿<?php
 namespace Rowan\Admin\Classes\Modules;
-use Rowan\Classes\Request;
 use Rowan\Classes\Response;
-use Rowan\Classes\Tools;
 use Rowan\Classes\Table;
 use Rowan\Classes\Validator;
 use Rowan\Exceptions\AppException;
 use Rowan\Exceptions\Exception;
 use Rowan\Exceptions\HttpException;
-use Rowan\Admin\Classes\Users\Files;
-use CoreUI\Form\Control;
-use CoreUI\Table\Adapters\Mysql\Search;
-use CoreUI\Panel;
-use Laminas\Cache\Exception\ExceptionInterface;
+use Illuminate\Database\Query\Expression;
 
 
 /**
@@ -47,7 +41,7 @@ class Handler extends \Rowan\Classes\Handler {
 
         if ($search && is_array($search)) {
             $table->setSearch($search, [
-                'text' => (new Search\Like())->setField("CONCAT_WS('|', ma.title, ma.name, ma.vendor, ma.version, ma.description)"),
+                'text' => $table->getSearchLike()->setField("CONCAT_WS('|', ma.title, ma.name, ma.vendor, ma.version, ma.description"),
             ]);
         }
 
@@ -157,7 +151,7 @@ class Handler extends \Rowan\Classes\Handler {
 
         if ($search && is_array($search)) {
             $table->setSearch($search, [
-                'text' => (new Search\Like())->setField("CONCAT_WS('|', mav.version, mav.repository)"),
+                'text' => $table->getSearchLike()->setField("CONCAT_WS('|', mav.version, mav.repository)"),
             ]);
         }
 
@@ -224,7 +218,7 @@ class Handler extends \Rowan\Classes\Handler {
             throw new HttpException(400, $this->_("Указанный модуль не найден"));
         }
 
-        $module->is_active = $controls['checked'];
+        $module->is_active = $controls['checked'] == '1';
         $module->save();
 
         return $this->getResponseSuccess([
@@ -383,7 +377,7 @@ class Handler extends \Rowan\Classes\Handler {
         $setting_repo = $this->modAdmin->tableSettings->getRowByCodeModule('modules_repo', 'admin');
 
         if (empty($setting_repo)) {
-            $this->modAdmin->tableSettings->insert([
+            $this->modAdmin->tableSettings->create([
                 'module'        => 'admin',
                 'code'          => 'modules_repo',
                 'title'         => $this->_('Репозитории'),
@@ -485,7 +479,7 @@ class Handler extends \Rowan\Classes\Handler {
 
     /**
      * @param $data
-     * @return \Rowan\Classes\Cache|\Rowan\Classes\Log|\Laminas\Db\Adapter\Adapter|\Laminas\Db\TableGateway\AbstractTableGateway|mixed|null
+     * @return \Rowan\Classes\Cache|\Rowan\Classes\Log|mixed|null
      * @throws \Psr\Container\ContainerExceptionInterface
      * @throws \Psr\Container\NotFoundExceptionInterface
      */
@@ -627,7 +621,7 @@ class Handler extends \Rowan\Classes\Handler {
                             'descr' 	    => $xmlObj->install->description,
                             'version' 	    => $xmlObj->install->version,
                             'install_info'  => serialize($inst->xmlParse($xmlObj)),
-                            'readme' 	    => !empty($readme) ? $readme : new Zend_Db_Expr('NULL'),
+                            'readme' 	    => !empty($readme) ? $readme : new Expression('NULL'),
                             'lastuser' 	    => $this->auth->ID,
                             'files_hash'    => serialize($files_hash)
                         ),
@@ -643,7 +637,7 @@ class Handler extends \Rowan\Classes\Handler {
                             'descr' 	    => $xmlObj->install->description,
                             'version' 	    => $xmlObj->install->version,
                             'install_info'  => serialize($inst->xmlParse($xmlObj)),
-                            'readme' 	    => !empty($readme) ? $readme : new Zend_Db_Expr('NULL'),
+                            'readme' 	    => !empty($readme) ? $readme : new Expression('NULL'),
                             'lastuser' 	    => $this->auth->ID,
                             'files_hash'    => serialize($files_hash)
                         )

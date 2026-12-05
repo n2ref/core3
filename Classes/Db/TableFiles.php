@@ -5,7 +5,6 @@ use Rowan\Classes\Db\Files\S3;
 use Rowan\Classes\Registry;
 use Rowan\Classes\Config;
 use Rowan\Exceptions\Exception;
-use Laminas\Db\TableGateway\Feature;
 
 
 /**
@@ -44,23 +43,6 @@ abstract class TableFiles extends TableAbstract {
     public function __construct() {
         parent::__construct();
 
-        $global_adapter_feature = new Feature\GlobalAdapterFeature();
-
-        $this->featureSet = new Feature\FeatureSet();
-        $this->featureSet->addFeature($global_adapter_feature);
-        $this->featureSet->addFeature(
-            new Feature\RowGatewayFeature(
-                new RowFile($this->primary_key, $this, $global_adapter_feature->getStaticAdapter(), $this->event_manager)
-            )
-        );
-
-
-        $this->initialize();
-
-        // Снимает ограничение перебора данных
-        $this->resultSetPrototype->buffer();
-
-
         if ($this->storage_type !== 'db' && Registry::has('config')) {
             $config = Registry::get('config');
 
@@ -71,8 +53,8 @@ abstract class TableFiles extends TableAbstract {
 
         if (is_null($this->storage_type)) {
             if ($this->config) {
-                $storage_type = $config?->system?->files?->type && is_string($config->system->files->type)
-                    ? strtolower(trim($config->system->files->type))
+                $storage_type = $this->config?->system?->files?->type && is_string($this->config->system->files->type)
+                    ? strtolower(trim($this->config->system->files->type))
                     : 'db';
 
                 $this->storage_type = match ($storage_type) {
@@ -85,6 +67,44 @@ abstract class TableFiles extends TableAbstract {
                 $this->storage_type = 'db';
             }
         }
+    }
+
+
+    /**
+     * Создание экземпляра строки
+     * @param array $attributes
+     * @param bool  $exists
+     * @return RowFile
+     */
+    public function newInstance($attributes = [], $exists = false) {
+
+        $model = new RowFile($this, (array)$attributes);
+
+        $model->exists = $exists;
+        $model->setConnection($this->getConnectionName());
+        $model->setTable($this->getTable());
+
+        return $model;
+    }
+
+
+    /**
+     * Создание экземпляра строки
+     * @param array $attributes
+     * @param bool  $exists
+     * @return RowFile
+     */
+    public function newFromBuilder($attributes = [], $connection = null) {
+
+        $model = new RowFile($this, (array)$attributes);
+
+        if ( ! is_null($connection)) {
+            $model->setConnection($connection);
+        }
+
+        $model->exists = true;
+
+        return $model;
     }
 
 
@@ -132,7 +152,7 @@ abstract class TableFiles extends TableAbstract {
             throw new Exception('File not found');
         }
 
-        return $this->insert([
+        $set = [
             $this->field_ref_id      => $ref_id,
             $this->field_name        => $name,
             $this->field_size        => filesize($path),
@@ -141,19 +161,33 @@ abstract class TableFiles extends TableAbstract {
             $this->field_object_type => $object_type,
             $this->field_thumb       => null,
             $this->field_content     => file_get_contents($path),
-        ]);
+        ];
+
+        return (int)$this->newFileRow($set)->getKey();
     }
 
 
     /**
      * Вставка строки
      * @param array $set
-     * @return int
+     * @return RowFile|null
      * @throws Exception
      */
-    public function insert($set) {
+    public function insert($set = []) {
 
-        if (in_array($this->field_content, $set)) {
+        return $this->newFileRow($set);
+    }
+
+
+    /**
+     * Создание и сохранение строки файла с учетом места хранения содержимого
+     * @param array $set
+     * @return RowFile
+     * @throws Exception
+     */
+    private function newFileRow(array $set): RowFile {
+
+        if (array_key_exists($this->field_content, $set) && ! empty($set[$this->field_content])) {
             if ($this->storage_type === 'file') {
                 $file_path = File::save($set, $this, $set[$this->field_content]);
 
@@ -177,41 +211,6 @@ abstract class TableFiles extends TableAbstract {
             }
         }
 
-        return parent::insert($set);
-    }
-
-
-    /**
-     * @param string $dir
-     * @return string
-     */
-    private function getFormatDir(string $dir): string {
-
-        if ($this->config &&
-            $this->config?->system?->files?->file?->format &&
-            is_string($this->config->system->files->file->format)
-        ) {
-            $format = $this->config->system->files->file->format;
-
-            if (strpos($format, '{YYYY}')) {
-                $format = str_replace($format, '{YYYY}', date('Y'));
-            }
-
-            if (strpos($format, '{MM}')) {
-                $format = str_replace($format, '{MM}', date('m'));
-            }
-
-            if (strpos($format, '{DD}')) {
-                $format = str_replace($format, '{DD}', date('d'));
-            }
-
-            if (strpos($format, '{HH}')) {
-                $format = str_replace($format, '{HH}', date('H'));
-            }
-
-            $dir = rtrim($dir, '/') . '/' . ltrim($format, '/');
-        }
-
-        return $dir;
+        return parent::create($set);
     }
 }

@@ -7,21 +7,21 @@ use CoreUI\Table\Exception;
 
 
 /**
- *
+ * Адаптер данных для CoreUI Table (PostgreSQL)
  */
-class Db extends Table\Adapters\Mysql {
+class Db extends Table\Postgres {
 
 
     /**
      * @param Request|null $request
      * @throws Exception
+     * @throws \Rowan\Exceptions\DbException
      */
     public function __construct(Request $request = null) {
 
         $core_db = new Classes\Db();
 
         parent::__construct($core_db->db->getPdo());
-
 
         if ($request) {
             $page = $request->getQuery('page') ?? 1;
@@ -36,7 +36,7 @@ class Db extends Table\Adapters\Mysql {
                 $page_count = is_numeric($page_count) ? max($page_count, 0) : 25;
             }
 
-            $this->setPage($page, $page_count);
+            $this->setPage((int)$page, (int)$page_count);
         }
     }
 }

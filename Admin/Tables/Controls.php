@@ -8,6 +8,8 @@ use Rowan\Classes\Db\Table;
  */
 class Controls extends Table {
 
+    const CREATED_AT = null;
+
 	protected $table = "core_controls";
 
 

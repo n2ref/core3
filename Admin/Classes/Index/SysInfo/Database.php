@@ -1,5 +1,6 @@
 <?php
 namespace Rowan\Admin\Classes\Index\SysInfo;
+use Monolog\Handler\MissingExtensionException;
 use Rowan\Classes\Db;
 
 
@@ -11,6 +12,7 @@ class Database extends Db {
 
     /**
      * @return array
+     * @throws MissingExtensionException
      */
 	public function getStatistics(): array {
 
@@ -27,16 +29,16 @@ class Database extends Db {
      */
     public function getConnections(): array {
 
-        $connections = [];
-
-        switch ($this->getType()) {
-            case 'Mysql':
-            case 'pgsql':
-                $connections = $this->db->fetchAll('SHOW FULL PROCESSLIST');
-                break;
-        }
-
-        return $connections;
+        return $this->db->fetchAll("
+            SELECT pid              AS Id,
+                   usename          AS User,
+                   client_addr::text AS Host,
+                   datname          AS db,
+                   state            AS State,
+                   EXTRACT(EPOCH FROM (now() - query_start))::int AS Time
+            FROM pg_stat_activity
+            WHERE pid <> pg_backend_pid()
+        ");
     }
 
 
@@ -47,18 +49,18 @@ class Database extends Db {
 
         $variables = [];
 
-        switch ($this->getType()) {
-            case 'Mysql':
-            case 'pgsql':
-                $variables_raw = $this->db->fetchAll('SHOW VARIABLES');
+        $variables_raw = $this->db->fetchAll('
+            SELECT name, 
+                   setting AS value
+            FROM pg_settings
+            ORDER BY name
+        ');
 
-                foreach ($variables_raw as $variable) {
-                    $variables[] = [
-                        'name'  => $variable['Variable_name'] ?? null,
-                        'value' => $variable['Value'] ?? null,
-                    ];
-                }
-                break;
+        foreach ($variables_raw as $variable) {
+            $variables[] = [
+                'name'  => $variable['name'] ?? null,
+                'value' => $variable['value'] ?? null,
+            ];
         }
 
         return $variables;
@@ -66,17 +68,11 @@ class Database extends Db {
 
 
     /**
-     * @return mixed
+     * @return string
      */
     protected function getType(): string {
 
-        $type = (string)$this->config?->system?->db?->main?->adapter ?: 'mysql';
-
-        if ($type == 'mysql') {
-            $type = 'Mysql';
-        }
-
-        return $type;
+        return 'pgsql';
     }
 
 
@@ -86,133 +82,50 @@ class Database extends Db {
      */
 	protected function databaseVersion(): string {
 
-		switch ($this->getType()) {
-			case 'sqlite':
-			case 'sqlite3':
-				$sql = "SELECT sqlite_version() AS version";
-				break;
+        try {
+            $version = $this->db->fetchOne("SELECT current_setting('server_version') AS version");
 
-			case 'oci':
-				$sql = "SELECT VERSION FROM PRODUCT_COMPONENT_VERSION";
-				break;
+            if ($version) {
+                return $this->cleanVersion($version);
+            }
 
-			case 'Mysql':
-			case 'pgsql':
-			default:
-				$sql = "SELECT VERSION() AS version";
-				break;
-		}
-
-		try {
-            $version = $this->db->fetchOne($sql);
-
-
-			if ($version) {
-				return $this->cleanVersion($version);
-			}
-
-		} catch (\Exception $e) {
+        } catch (\Exception $e) {
             $this->log->error('Error fetch database version', $e);
-		}
+        }
 
 		return 'N/A';
 	}
 
 
-	/**
-	 * Copy of phpBB's get_database_size()
-	 * @link https://github.com/phpbb/phpbb/blob/release-3.1.6/phpBB/includes/functions_admin.php#L2908-L3043
-	 * @return float|null
-	 * @copyright (c) phpBB Limited <https://www.phpbb.com>
-	 * @license GNU General Public License, version 2 (GPL-2.0)
-	 */
+    /**
+     * @return float|null
+     * @throws MissingExtensionException
+     */
 	protected function databaseSize():? float {
 
-		$database_size = false;
+        try {
+            $database_size = $this->db->fetchOne("SELECT pg_database_size(current_database())");
 
-		// This code is heavily influenced by a similar routine in phpMyAdmin 2.2.0
-		switch ($this->getType()) {
-			case 'Mysql':
-                $mysqlEngine = ['MyISAM', 'InnoDB', 'Aria'];
-                $db_name     = $this->config->system->db?->main?->params?->database ?: '';
+            return $database_size !== null ? (float)$database_size : null;
 
-				$result        = $db_name ? $this->db->query("SHOW TABLE STATUS FROM `{$db_name}`")->execute() : [];
-				$database_size = 0;
+        } catch (\Exception $e) {
+            $this->log->error('Error fetch database size', $e);
+        }
 
-
-                foreach ($result as $row) {
-                    if (isset($row['Engine']) && in_array($row['Engine'], $mysqlEngine)) {
-                        $database_size += $row['Data_length'] + $row['Index_length'];
-                    }
-                }
-				break;
-
-			case 'sqlite':
-			case 'sqlite3':
-                $host = $this->config->system->db?->main?->params?->host;
-
-				if (file_exists($host)) {
-					$database_size = filesize($host);
-
-				} else {
-                    // FIXME Не будет работать, исправить
-					$params = $this->db->getInner()->getParams();
-
-					if (file_exists($params['path'])) {
-						$database_size = filesize($params['path']);
-					}
-				}
-				break;
-
-			case 'pgsql':
-				$sql = "
-                    SELECT proname
-					FROM pg_proc
-					WHERE proname = 'pg_database_size'
-                ";
-                $proname = $this->db->fetchOne($sql);
-
-				if ($proname === 'pg_database_size') {
-                    $db_name = $this->config->system->db?->main->params->database;
-
-					if (strpos($db_name, '.') !== false) {
-						[$db_name, ] = explode('.', $db_name);
-					}
-
-                    $oid = $this->db->fetchOne("
-                        SELECT oid
-						FROM pg_database
-						WHERE datname = ?
-                    ", $db_name);
-
-					$database_size = $this->db->fetchOne("SELECT pg_database_size({$oid}) as size");
-				}
-				break;
-
-			case 'oci':
-                $database_size = $this->db->fetchOne("
-                    SELECT SUM(bytes) as dbsize
-					FROM user_segments
-                ");
-				break;
-		}
-
-		return ($database_size !== false)
-            ? (float)$database_size
-            : null;
+        return null;
 	}
 
 
 	/**
 	 * Try to strip away additional information
 	 *
-	 * @param string $version E.g. `5.6.27-0ubuntu0.14.04.1`
-	 * @return string `5.6.27`
+	 * @param string $version E.g. `16.3 (Debian 16.3-1)`
+	 * @return string `16.3`
 	 */
 	protected function cleanVersion(string $version): string {
 
 		$matches = [];
-		preg_match('/^(\d+)(\.\d+)(\.\d+)/', $version, $matches);
+		preg_match('/^(\d+)(\.\d+)(\.\d+)?/', $version, $matches);
 
         if (isset($matches[0])) {
 			return $matches[0];

@@ -1,6 +1,7 @@
 <?php
 namespace Rowan\Classes\Db;
 use Illuminate\Database\Capsule\Manager;
+use Illuminate\Database\Connection;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Container\Container;
 
@@ -59,7 +60,7 @@ class Adapter {
 
     /**
      * @param string            $sql
-     * @param array|string|null $parameters
+     * @param array|string $parameters
      * @return array
      */
     public function fetchCol(string $sql, array|string $parameters = null): array {

@@ -1,5 +1,6 @@
-<?php
+﻿<?php
 namespace Rowan\Sys;
+use Random\RandomException;
 use Rowan\Admin\Tables\Users;
 use Rowan\Classes\Ipdb;
 use Rowan\Classes\Common;
@@ -63,7 +64,7 @@ class Handler extends Common {
             throw new HttpException(400, $this->_('Пользователя с таким логином нет'), 'login_not_found');
         }
 
-        if ($user->is_active == '0') {
+        if (! $user->is_active) {
             throw new HttpException(400, $this->_('Этот пользователь деактивирован'), 'user_inactive');
         }
 
@@ -138,7 +139,7 @@ class Handler extends Common {
 
         if ($this->auth) {
             $session            = $this->modAdmin->tableUsersSession->getRowById($this->auth->getSessionId());
-            $session->is_active = 0;
+            $session->is_active = false;
             $session->save();
         }
 
@@ -225,7 +226,7 @@ class Handler extends Common {
             throw new HttpException(403, $this->_('Токен не активен'), 'token_invalid');
         }
 
-        if ($session->is_active == 0 || $session->date_expired < date('Y-m-d H:i:s')) {
+        if ( ! $session->is_active || $session->date_expired < date('Y-m-d H:i:s')) {
             throw new HttpException(403, $this->_('Эта сессия больше не активна. Войдите заново'), 'session_inactive');
         }
 
@@ -297,7 +298,7 @@ class Handler extends Common {
             throw new HttpException(400, $this->_('Введите email и получите код регистрации'), 'email_not_found');
         }
 
-        if ((string)$user->is_active === '1' || ! empty($user->pass)) {
+        if ($user->is_active || ! empty($user->pass)) {
             throw new HttpException(400, $this->_('Пользователь с таким email уже зарегистрирован'), 'email_isset');
         }
 
@@ -323,7 +324,7 @@ class Handler extends Common {
         $update = [
             'login'            => $login,
             'pass'             => Tools::passSalt((string)$params['password']),
-            'is_active'        => 1,
+            'is_active'        => true,
             'code' => null,
             'code_expired_at'  => null,
         ];
@@ -357,6 +358,7 @@ class Handler extends Common {
      * @throws \Psr\Container\ContainerExceptionInterface
      * @throws \Psr\Container\NotFoundExceptionInterface
      * @throws Exception
+     * @throws RandomException
      */
     public function registrationEmailCheck(): array {
 
@@ -380,7 +382,7 @@ class Handler extends Common {
         $email = trim((string)$params['email']);
         $user  = $this->modAdmin->tableUsers->getRowByEmail($email);
 
-        if ($user && ((string)$user->is_active === '1' || ! empty($user->pass))) {
+        if ($user && ($user->is_active || ! empty($user->pass))) {
             return ['available' => false];
         }
 
@@ -390,13 +392,13 @@ class Handler extends Common {
         if ( ! $user) {
             $login = $this->makeUniqueLogin($this->makeLoginFromEmail($email));
 
-            $this->modAdmin->tableUsers->insert([
-                'email'            => $email,
-                'login'            => $login,
-                'pass'             => null,
-                'is_active'        => 0,
-                'code' => hash('sha256', $code),
-                'code_expired_at'  => date('Y-m-d H:i:s', time() + $ttl),
+            $this->modAdmin->tableUsers->create([
+                'email'           => $email,
+                'login'           => $login,
+                'pass'            => null,
+                'is_active'       => false,
+                'code'            => hash('sha256', $code),
+                'code_expired_at' => date('Y-m-d H:i:s', time() + $ttl),
             ]);
         } else {
             $this->setUserCode($user, $code, $ttl);
@@ -438,7 +440,7 @@ class Handler extends Common {
         $email = trim((string)$params['email']);
         $user  = $this->modAdmin->tableUsers->getRowByEmail($email);
 
-        if ( ! $user || (string)$user->is_active !== '1' || empty($user->pass)) {
+        if ( ! $user || ! (bool)$user->is_active || empty($user->pass)) {
             throw new HttpException(400, $this->_('Некорректные данные'), 'invalid_param');
         }
 
@@ -505,7 +507,7 @@ class Handler extends Common {
 
         $this->modAdmin->tableUsersSession->newQuery()
             ->where('user_id', (int)$user->id)
-            ->update(['is_active' => 0]);
+            ->update(['is_active' => false]);
 
         return ['message' => $this->_('Пароль успешно изменён')];
     }

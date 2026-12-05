@@ -1,9 +1,7 @@
 <?php
 namespace Rowan\Admin\Tables;
-use Rowan\Classes\Db\Row;
 use Rowan\Classes\Db\Table;
-use Laminas\Db\RowGateway\AbstractRowGateway;
-use Laminas\Db\Sql\Select;
+
 
 /**
  *
@@ -18,19 +16,14 @@ class UsersData extends Table {
      * Получение данных пользователя
      * @param int $user_id
      * @param string $name
-     * @return Row|null
+     * @return self|null
      */
-    public function getRowByUserName(int $user_id, string $name):? Row {
+    public function getRowByUserName(int $user_id, string $name):? self {
 
-        $results = $this->select(function (Select $select) use ($user_id, $name) {
-            $select
-                ->where([
-                    'user_id' => $user_id,
-                    'name' => $name
-                ])
-                ->limit(1);
-        });
-
-        return $results->current();
+        return $this->newQuery()
+            ->where('user_id', $user_id)
+            ->where('name', $name)
+            ->limit(1)
+            ->first();
     }
 }

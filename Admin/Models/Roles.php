@@ -2,7 +2,7 @@
 namespace Rowan\Admin\Models;
 use Rowan\Classes\Common;
 use Rowan\Admin;
-use Laminas\Db\Sql\Select;
+use Illuminate\Database\Eloquent\Builder;
 use Rowan\Exceptions\Exception;
 
 
@@ -18,11 +18,11 @@ class Roles extends Common {
      */
     public function getModulesPrivileges(): array {
 
-        $modules = $this->modAdmin->tableModules->fetchAll(function (Select $select) {
-            $select->order('seq');
+        $modules = $this->modAdmin->tableModules->fetchAll(function (Builder $select) {
+            $select->orderBy('seq');
         });
-        $sections = $this->modAdmin->tableModulesSections->fetchAll(function (Select $select) {
-            $select->order('seq');
+        $sections = $this->modAdmin->tableModulesSections->fetchAll(function (Builder $select) {
+            $select->orderBy('seq');
         });
 
         $result             = [];
@@ -60,7 +60,7 @@ class Roles extends Common {
                                       ! empty($modules_info['sections'][$section->name]) &&
                                       ! empty($modules_info['sections'][$section->name]) &&
                                       ! empty($modules_info['sections'][$section->name]['privileges']) &&
-                                      is_array($modules_info['sections']['privileges'])
+                                      is_array($modules_info['sections'][$section->name]['privileges'])
                         ? $modules_info['sections'][$section->name]['privileges']
                         : [];
 

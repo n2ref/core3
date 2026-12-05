@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 namespace Rowan\Admin\Classes\Users;
 use Rowan\Classes;
 use Rowan\Classes\Request;
@@ -8,9 +8,9 @@ use Rowan\Classes\Tools;
 use Rowan\Classes\Validator;
 use Rowan\Exceptions\Exception;
 use Rowan\Exceptions\HttpException;
-use CoreUI\Table\Adapters\Mysql\Search;
+use Rowan\Classes\Db\Dialect;
+use Illuminate\Database\Eloquent\Builder;
 use Laminas\Cache\Exception\ExceptionInterface;
-use Laminas\Db\Sql\Select;
 
 
 /**
@@ -43,8 +43,8 @@ class Handler extends Classes\Handler {
      */
     public function getRoles(): array {
 
-        $roles_all = $this->modAdmin->tableRoles->fetchPairs('id', 'title', function (Select $select) {
-            $select->order('title');
+        $roles_all = $this->modAdmin->tableRoles->fetchPairs('id', 'title', function (Builder $select) {
+            $select->orderBy('title');
         });
 
         $roles = [];
@@ -241,7 +241,7 @@ class Handler extends Classes\Handler {
             throw new HttpException(400, $this->_("Указанный пользователь не найден"));
         }
 
-        $user->is_active = $controls['checked'];
+        $user->is_active = $controls['checked'] == '1';
         $user->save();
 
         return $this->getResponseSuccess([
@@ -272,7 +272,7 @@ class Handler extends Classes\Handler {
             throw new HttpException(400, $this->_("Указанный пользователь не найден"));
         }
 
-        $user_session->is_active = $controls['checked'];
+        $user_session->is_active = $controls['checked'] == '1';
         $user_session->save();
 
         return $this->getResponseSuccess([
@@ -341,8 +341,7 @@ class Handler extends Classes\Handler {
     public function getRecordsUsers(): Response {
 
         $table = new Table\Db($this->request);
-
-        $sort = $this->request->getQuery('sort');
+        $sort  = $this->request->getQuery('sort');
 
         if ($sort && is_array($sort)) {
             $table->setSort($sort, [
@@ -351,10 +350,10 @@ class Handler extends Classes\Handler {
                 'name'            => "CONCAT_WS(' ', u.lname, u.fname, u.mname)",
                 'email'           => 'u.email',
                 'role_title'      => 'r.title',
-                'active_sessions' => '(SELECT COUNT(1) FROM core_users_sessions AS us WHERE u.id = us.user_id AND us.is_active AND us.date_expired > NOW())',
+                'active_sessions' => '(SELECT COUNT(1) FROM core_users_sessions AS us WHERE u.id = us.user_id AND us.is_active IS TRUE AND us.date_expired > NOW())',
                 'date_activity'   => '(SELECT us.date_last_activity FROM core_users_sessions AS us WHERE u.id = us.user_id ORDER BY date_last_activity DESC LIMIT 1)',
-                'date_created'    => 'u.date_created',
-                'is_active'       => "u.is_active = '1'",
+                'created_at'      => 'u.created_at',
+                'is_active'       => "u.is_active IS TRUE",
                 'is_admin'        => 'u.is_admin',
             ]);
         }
@@ -364,15 +363,15 @@ class Handler extends Classes\Handler {
 
         if ($search && is_array($search)) {
             $table->setSearch($search, [
-                'login'           => (new Search\Like())->setField('u.login'),
-                'email'           => (new Search\Like())->setField('u.email'),
-                'name'            => (new Search\Like())->setField("name"),
-                'role'            => (new Search\Equal())->setField('u.role_id'),
-                'date_created'    => (new Search\Between())->setField('u.date_created'),
-                'date_activity'   => (new Search\Between())->setField('(SELECT us.date_last_activity FROM core_users_sessions AS us WHERE u.id = us.user_id ORDER BY date_last_activity DESC LIMIT 1)'),
-                'active_sessions' => (new Search\Between())->setField('(SELECT COUNT(1) FROM core_users_sessions AS us WHERE u.id = us.user_id AND us.is_active AND us.date_expired > NOW())'),
-                'is_admin'        => (new Search\In())->setField('u.is_admin'),
-                'is_active'       => (new Search\In())->setField('u.is_active'),
+                'login'           => $table->getSearchLike()->setField('u.login'),
+                'email'           => $table->getSearchLike()->setField('u.email'),
+                'name'            => $table->getSearchLike()->setField("name"),
+                'role'            => $table->getSearchEqual()->setField('u.role_id'),
+                'created_at'      => $table->getSearchBetween()->setField('u.created_at'),
+                'date_activity'   => $table->getSearchBetween()->setField('(SELECT us.date_last_activity FROM core_users_sessions AS us WHERE u.id = us.user_id ORDER BY date_last_activity DESC LIMIT 1)'),
+                'active_sessions' => $table->getSearchBetween()->setField('(SELECT COUNT(1) FROM core_users_sessions AS us WHERE u.id = us.user_id AND us.is_active IS TRUE AND us.date_expired > NOW())'),
+                'is_admin'        => $table->getSearchIn()->setField('u.is_admin IS TRUE'),
+                'is_active'       => $table->getSearchIn()->setField('u.is_active IS TRUE'),
             ]);
         }
 
@@ -383,20 +382,21 @@ class Handler extends Classes\Handler {
                    u.name,
                    u.is_active,
                    u.is_admin,
-                   u.date_created,
+                   u.created_at,
                    r.title AS role_title,
                    
-                   (SELECT COUNT(1)
+                   (SELECT COUNT(1) 
                     FROM core_users_sessions AS us 
-                    WHERE u.id = us.user_id
-                      AND us.is_active
+                    WHERE u.id = us.user_id 
+                      AND us.is_active IS TRUE 
                       AND us.date_expired > NOW()) AS active_sessions,
                    
-                   (SELECT us.date_last_activity
+                   (SELECT us.date_last_activity 
                     FROM core_users_sessions AS us 
-                    WHERE u.id = us.user_id
-                    ORDER BY date_last_activity DESC
+                    WHERE u.id = us.user_id 
+                    ORDER BY date_last_activity DESC 
                     LIMIT 1) AS date_activity
+
             FROM core_users AS u
                 LEFT JOIN core_roles AS r ON u.role_id = r.id
             ORDER BY u.is_active DESC,
@@ -435,8 +435,7 @@ class Handler extends Classes\Handler {
     public function getRecordsSessions(int $user_id): Response {
 
         $table = new Table\Db($this->request);
-
-        $sort = $this->request->getQuery('sort');
+        $sort  = $this->request->getQuery('sort');
 
         if ($sort && is_array($sort)) {
             $table->setSort($sort, [
@@ -455,14 +454,14 @@ class Handler extends Classes\Handler {
 
         if ($search && is_array($search)) {
             $table->setSearch($search, [
-                'search'             => (new Search\Like())->setField("CONCAT_WS('|', CONCAT_WS(' ', us.country_name, us.country_code, us.region, us.city), IF(us.agent_title IS NOT NULL, us.agent_title, us.agent_name), us.client_ip)"),
-                'place'              => (new Search\Like())->setField("CONCAT_WS(' ', us.country_name, us.country_code, us.region, us.city)"),
-                'agent'              => (new Search\Like())->setField("IF(us.agent_title IS NOT NULL, us.agent_title, us.agent_name)"),
-                'client_ip'          => (new Search\Like())->setField("us.client_ip"),
-                'date_last_activity' => (new Search\Between())->setField("us.date_last_activity"),
-                'date_expired'       => (new Search\Between())->setField("us.date_expired"),
-                'count_requests'     => (new Search\Between())->setField("us.count_requests"),
-                'is_active'          => (new Search\Custom())->setField("us.is_active = 1 AND us.date_expired > NOW()"),
+                'search'             => $table->getSearchLike()->setField("CONCAT_WS('|', CONCAT_WS(' ', us.country_name, us.country_code, us.region, us.city), IF(us.agent_title IS NOT NULL, us.agent_title, us.agent_name), us.client_ip)"),
+                'place'              => $table->getSearchLike()->setField("CONCAT_WS(' ', us.country_name, us.country_code, us.region, us.city)"),
+                'agent'              => $table->getSearchLike()->setField('IF(us.agent_title IS NOT NULL, us.agent_title, us.agent_name)'),
+                'client_ip'          => $table->getSearchLike()->setField("us.client_ip"),
+                'date_last_activity' => $table->getSearchBetween()->setField("us.date_last_activity"),
+                'date_expired'       => $table->getSearchBetween()->setField("us.date_expired"),
+                'count_requests'     => $table->getSearchBetween()->setField("us.count_requests"),
+                'is_active'          => $table->getSearchCustom()->setField('us.is_active IS TRUE AND us.date_expired > NOW()'),
             ]);
         }
 
@@ -474,7 +473,7 @@ class Handler extends Classes\Handler {
                    us.count_requests,
                    us.date_last_activity,
                    us.date_expired,
-                   us.date_created,
+                   us.created_at,
                    us.is_active,
                    CONCAT_WS(' ', us.country_name, us.country_code, us.region, us.city) AS place
             FROM core_users_sessions AS us

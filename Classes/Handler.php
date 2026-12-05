@@ -1,6 +1,5 @@
 <?php
 namespace Rowan\Classes;
-use Rowan\Classes\Db\Row;
 use Rowan\Classes\Db\RowFile;
 use Rowan\Classes\Db\Table;
 use Rowan\Classes\Db\TableFiles;
@@ -9,7 +8,8 @@ use Rowan\Exceptions\Exception;
 use Rowan\Exceptions\HttpException;
 use Gumlet\ImageResize;
 use Gumlet\ImageResizeException;
-use Laminas\Db\Sql\Select;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 
 /**
@@ -312,11 +312,13 @@ class Handler extends Common {
      * @param Table       $table
      * @param array       $data
      * @param string|null $row_id
-     * @return Row
+     * @return Model
      * @throws HttpException
      * @throws Exception
      */
-    protected function saveData(Table $table, array $data, string $row_id = null): Row {
+    protected function saveData(Table $table, array $data, string $row_id = null): Model {
+
+        $data = $this->normalizeBooleans($table, $data);
 
         $this->db->beginTransaction();
         try {
@@ -333,10 +335,8 @@ class Handler extends Common {
                 $row->save();
 
             } else {
-                $table->insert($data);
-
-                $row_id = $table->getLastInsertValue();
-                $row    = $table->getRowById($row_id);
+                $row    = $table->create($data);
+                $row_id = $row->getKey();
             }
 
 
@@ -360,6 +360,35 @@ class Handler extends Common {
 
 
     /**
+     * Приведение значений логических полей к bool (PostgreSQL)
+     * @param Table $table
+     * @param array $data
+     * @return array
+     */
+    protected function normalizeBooleans(Table $table, array $data): array {
+
+        $casts = $table->getCasts();
+
+        foreach ($data as $field => $value) {
+
+            if ( ! isset($casts[$field])) {
+                continue;
+            }
+
+            $cast = strtolower((string)$casts[$field]);
+
+            if ($cast === 'bool' || $cast === 'boolean') {
+                if ( ! is_null($value)) {
+                    $data[$field] = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? (bool)$value;
+                }
+            }
+        }
+
+        return $data;
+    }
+
+
+    /**
      * Получение файлов для поля
      * @param TableFiles    $table
      * @param int           $id
@@ -371,11 +400,11 @@ class Handler extends Common {
 
         $fields = $table->getFields();
 
-        $files_row = $table->select(function (Select $select) use ($id, $object_type, $fields) {
-            $select->where([ $fields['ref_id'] => $id, ]);
+        $files_row = $table->fetchAll(function (Builder $select) use ($id, $object_type, $fields) {
+            $select->where($fields['ref_id'], $id);
 
             if ($object_type) {
-                $select->where([$fields['object_type'] => $object_type,]);
+                $select->where($fields['object_type'], $object_type);
             }
         });
 
@@ -433,14 +462,12 @@ class Handler extends Common {
 
         $fields = $table->getFields();
 
-        $rows = $table->select(function (Select $select) use ($row_id, $object_type, $files_id, $fields) {
-            $select->where([
-                $fields['ref_id']      => $row_id,
-                $fields['object_type'] => $object_type,
-            ]);
+        $rows = $table->fetchAll(function (Builder $select) use ($row_id, $object_type, $files_id, $fields) {
+            $select->where($fields['ref_id'], $row_id)
+                   ->where($fields['object_type'], $object_type);
 
             if ($files_id) {
-                $select->where->notIn('id', $files_id);
+                $select->whereNotIn('id', $files_id);
             }
         });
 
@@ -478,22 +505,14 @@ class Handler extends Common {
                 throw new AppException( $this->_('Загруженный вами файл не найден: %s', $file_name) );
             }
 
-            $fields = $table->getFields();
+            $name = ! empty($file['name']) && is_string($file['name']) ? $file['name'] : $file_name;
+            $type = ! empty($file['type']) && is_string($file['type']) ? $file['type'] : null;
 
-            $table->insert([
-                $fields['ref_id']      => $row_id,
-                $fields['name']        => ! empty($file['name']) && is_string($file['name']) ? $file['name'] : $file_name,
-                $fields['size']        => filesize($file_path),
-                $fields['hash']        => md5_file($file_path),
-                $fields['type']        => ! empty($file['type']) && is_string($file['type']) ? $file['type'] : mime_content_type($file_path),
-                $fields['object_type'] => $object_type,
-                $fields['thumb']       => null,
-                $fields['content']     => file_get_contents($file_path),
-            ]);
+            $file_id = $table->insertFile($row_id, $name, $file_path, (string)$object_type, $type);
 
             unlink($file_path);
 
-            return $table->getLastInsertValue();
+            return $file_id ?: null;
         }
 
         return null;

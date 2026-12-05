@@ -18,18 +18,42 @@ Minimum Server Requirements
 ---------------------------
 
 * PHP 8.5 or greater
-* PDO PHP extension
-* MySQL or PostgreSQL Database
+* PDO PHP extension (pdo_pgsql)
+* PostgreSQL Database
+
+
+Database
+--------
+Ядро работает с PostgreSQL. Схема создается миграциями ядра:
+
+```bash
+php public/index.php --install
+```
+
+Параметры подключения в конфиге:
+
+```ini
+system.db.main.adapter         = pgsql
+system.db.main.params.host     = localhost
+system.db.main.params.port     = 5432
+system.db.main.params.database = rowan
+system.db.main.params.username = rowan
+system.db.main.params.password = secret
+system.db.main.params.charset  = utf8
+system.db.main.params.schema   = public
+```
+
+SQL-файлы модулей должны быть написаны для PostgreSQL (например, `install/install.sql`).
 
 
 Installation
 ------------
 1. Put the sources inside *rowan* folder anywhere on your server.
-2. Create MySQL schema with [db.sql](db.sql)
+2. Create database schema with `php public/index.php --install`
 3. Create *admin* user with the same password.
 ```sql
-  INSERT INTO `core_role` () VALUES ('');
-  INSERT INTO `core_users` (`login`, `pass`, `visible`, `is_admin_sw`) VALUES ('admin', 'ad7123ebca969de21e49c12a7d69ce25', 'Y', 'Y');
+  INSERT INTO core_roles (title) VALUES ('Администраторы');
+  INSERT INTO core_users (login, pass, is_active, is_admin) VALUES ('admin', 'ad7123ebca969de21e49c12a7d69ce25', true, true);
 ```
 
 4. Create *index.php* file anywhere inside the document root. Make sure that *rowan* folder is available from its place.
@@ -50,11 +74,13 @@ Installation
  
 ```ini
 [production]
-system.database.params.host      = localhost
-system.database.params.port      = 3306
-system.database.params.dbname    = <database name>
-system.database.params.username  = <database user>
-system.database.params.password  = <user password>
+system.db.main.adapter         = pgsql
+system.db.main.params.host     = localhost
+system.db.main.params.port     = 5432
+system.db.main.params.database = <database name>
+system.db.main.params.username = <database user>
+system.db.main.params.password = <user password>
+system.db.main.params.schema   = public
 ```
 
 Usage

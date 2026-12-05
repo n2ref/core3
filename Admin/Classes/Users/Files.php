@@ -1,7 +1,8 @@
-<?php
+﻿<?php
 namespace Rowan\Admin\Classes\Users;
 use Rowan\Classes\Common;
-use Rowan\Classes\Db\Row;
+use Rowan\Admin\Tables\Users as UsersTable;
+use Rowan\Exceptions\Exception;
 
 
 /**
@@ -12,10 +13,11 @@ class Files extends Common {
 
     /**
      * Формирование аватара
-     * @param Row $user
+     * @param UsersTable $user
      * @return void
+     * @throws Exception
      */
-    public function generateAvatar(Row $user): void {
+    public function generateAvatar(UsersTable $user): void {
 
         $icon = new \Jdenticon\Identicon();
         $icon->setValue($user->login);

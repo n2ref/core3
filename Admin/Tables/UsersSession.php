@@ -1,7 +1,6 @@
 <?php
 namespace Rowan\Admin\Tables;
 use Rowan\Classes\Db\Table;
-use Illuminate\Database\Query\Expression;
 
 /**
  * @property int         $id
@@ -28,6 +27,10 @@ class UsersSession extends Table {
 
     protected $table = 'core_users_sessions';
 
+    protected $casts = [
+        'is_active' => 'boolean',
+    ];
+
 
     /**
      * Количество активных пользователей
@@ -37,9 +40,7 @@ class UsersSession extends Table {
     public function getCountActive(\DateTime $start_at): int {
 
         $result = $this->newQuery()
-            ->select([
-                'count' => new Expression('COUNT(DISTINCT user_id)')
-            ])
+            ->selectRaw('COUNT(DISTINCT user_id) AS count')
             ->where('date_last_activity', '>=', $start_at->format('Y-m-d H:i:s'))
             ->first();
 

@@ -8,7 +8,7 @@ use Rowan\Admin;
 use Rowan\Sys\Auth;
 use CoreUI\Form\Control;
 use CoreUI\Form\Control\Submit;
-use Laminas\Db\Sql\Select;
+use Illuminate\Database\Eloquent\Builder;
 
 
 /**
@@ -109,11 +109,11 @@ class Form extends \CoreUI\Form {
 
         $fields = $table->getFields();
 
-        $files_row = $table->select(function (Select $select) use ($id, $object_type, $fields) {
-            $select->where([ $fields['ref_id'] => $id, ]);
+        $files_row = $table->fetchAll(function (Builder $select) use ($id, $object_type, $fields) {
+            $select->where($fields['ref_id'], $id);
 
             if ($object_type) {
-                $select->where([$fields['object_type'] => $object_type,]);
+                $select->where($fields['object_type'], $object_type);
             }
         });
 

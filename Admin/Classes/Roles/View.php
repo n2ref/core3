@@ -11,7 +11,7 @@ use CoreUI\Table\Filter;
 use CoreUI\Table\Column;
 use CoreUI\Table\Control as TableControl;
 use CoreUI\Form\Field;
-use Laminas\Db\Sql\Select;
+use Rowan\Exceptions\Exception;
 
 
 /**

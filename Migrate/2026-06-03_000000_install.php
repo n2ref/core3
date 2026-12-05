@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -12,23 +12,20 @@ return new class extends Migration {
      */
     public function up(): void {
 
-        $this->createTable('core_controls', function (Blueprint $table) {
+        Schema::create('core_controls', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('table_name', 255);
             $table->string('row_id', 60);
             $table->unsignedInteger('version')->default(1);
-            $table->timestamp('updated_at')->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             // Constraints
             $table->primary('id');
             $table->index('table_name');
             $table->index('row_id');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_modules', function (Blueprint $table) {
+        Schema::create('core_modules', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('name', 255);
             $table->string('vendor', 255)->nullable();
@@ -43,17 +40,14 @@ return new class extends Migration {
             $table->unsignedInteger('seq')->nullable();
             $table->boolean('isset_updates')->default(false);
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             // Constraints
             $table->primary('id');
             $table->unique('name');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_modules_available', function (Blueprint $table) {
+        Schema::create('core_modules_available', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('name', 255);
             $table->string('vendor', 255)->nullable();
@@ -66,18 +60,15 @@ return new class extends Migration {
             $table->text('description')->nullable();
             $table->string('repository', 500)->nullable();
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             // Constraints
             $table->primary('id');
             $table->index('name');
             $table->index('vendor');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_modules_available_versions', function (Blueprint $table) {
+        Schema::create('core_modules_available_versions', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('module_id');
             $table->enum('type', ['file', 'repo']);
@@ -94,12 +85,9 @@ return new class extends Migration {
                 ->on('core_modules_available')
                 ->onDelete('cascade')
                 ->onUpdate('cascade');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_modules_sections', function (Blueprint $table) {
+        Schema::create('core_modules_sections', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('module_id');
             $table->string('name', 255);
@@ -107,7 +95,7 @@ return new class extends Migration {
             $table->boolean('is_active')->default(true);
             $table->unsignedInteger('seq')->default(0);
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             $table->primary('id');
             $table->unique(['module_id', 'name']);
@@ -116,18 +104,15 @@ return new class extends Migration {
                 ->on('core_modules')
                 ->onDelete('cascade')
                 ->onUpdate('cascade');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_options', function (Blueprint $table) {
+        Schema::create('core_options', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('parent_id');
             $table->string('code', 255);
             $table->text('value')->nullable();
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             $table->primary('id');
             $table->index('parent_id');
@@ -137,12 +122,9 @@ return new class extends Migration {
                 ->on('core_options')
                 ->onDelete('cascade')
                 ->onUpdate('cascade');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_settings', function (Blueprint $table) {
+        Schema::create('core_settings', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('module', 255)->nullable();
             $table->string('code', 255);
@@ -154,18 +136,15 @@ return new class extends Migration {
             $table->boolean('is_hidden')->default(false);
             $table->string('author_modify', 255)->nullable();
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             $table->primary('id');
             $table->unique(['module', 'code']);
             $table->index('module');
             $table->index('code');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_roles', function (Blueprint $table) {
+        Schema::create('core_roles', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->string('title', 255);
             $table->string('description', 255)->nullable();
@@ -173,17 +152,14 @@ return new class extends Migration {
             $table->string('author', 255)->nullable();
             $table->string('author_modify', 255)->nullable();
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             // Constraints
             $table->primary('id');
             $table->unique('title');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_users', function (Blueprint $table) {
+        Schema::create('core_users', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('role_id')->nullable();
             $table->string('login', 255);
@@ -200,7 +176,7 @@ return new class extends Migration {
             $table->boolean('is_admin')->default(false);
             $table->timestamp('deleted_at')->nullable();
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             // Constraints
             $table->primary('id');
@@ -214,28 +190,22 @@ return new class extends Migration {
                 ->on('core_roles')
                 ->onDelete('set null')
                 ->onUpdate('cascade');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_users_data', function (Blueprint $table) {
+        Schema::create('core_users_data', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('user_id');
             $table->string('name', 255);
             $table->json('value')->nullable();
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrent()->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             $table->primary('id');
             $table->index('name');
             $table->index('user_id');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_users_files', function (Blueprint $table) {
+        Schema::create('core_users_files', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('ref_id');
             $table->string('name', 255);
@@ -248,7 +218,7 @@ return new class extends Migration {
             $table->binary('thumb')->nullable();
             $table->binary('content')->nullable();
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             $table->primary('id');
             $table->index('object_type');
@@ -259,12 +229,9 @@ return new class extends Migration {
                 ->on('core_users')
                 ->onDelete('cascade')
                 ->onUpdate('cascade');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
 
-        $this->createTable('core_users_sessions', function (Blueprint $table) {
+        Schema::create('core_users_sessions', function (Blueprint $table) {
             $table->unsignedInteger('id')->autoIncrement();
             $table->unsignedInteger('user_id');
             $table->string('fingerprint', 255);
@@ -283,7 +250,7 @@ return new class extends Migration {
             $table->timestamp('date_expired')->nullable();
             $table->timestamp('date_last_activity')->nullable();
             $table->timestamp('created_at')->useCurrent();
-            $table->timestamp('updated_at')->useCurrentOnUpdate();
+            $table->timestamp('updated_at')->useCurrent();
 
             $table->primary('id');
             $table->index('user_id');
@@ -294,9 +261,6 @@ return new class extends Migration {
                 ->on('core_users')
                 ->onDelete('cascade')
                 ->onUpdate('cascade');
-
-            $table->charset('utf8mb4');
-            $table->collation('utf8mb4_unicode_ci');
         });
     }
 
@@ -318,18 +282,5 @@ return new class extends Migration {
         Schema::dropIfExists('core_users_sessions');
         Schema::dropIfExists('core_users');
         Schema::dropIfExists('core_roles');
-    }
-
-
-    /**
-     * @param string   $table
-     * @param \Closure $callback
-     * @return void
-     */
-    private function createTable(string $table, \Closure $callback): void {
-
-        if ( ! Schema::hasTable($table)) {
-            Schema::create($table, $callback);
-        }
     }
 };

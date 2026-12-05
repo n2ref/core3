@@ -10,7 +10,7 @@ use CoreUI\Table\Search;
 use CoreUI\Table\Control as TableControl;
 use CoreUI\Form\Field;
 use CoreUI\Form\Control;
-use Laminas\Db\Sql\Select;
+use Illuminate\Database\Eloquent\Builder;
 
 
 /**
@@ -64,8 +64,8 @@ class View extends Common {
         ]);
 
 
-        $modules = $this->modAdmin->tableModules->fetchAll(function (Select $select) {
-            $select->order('seq ASC');
+        $modules = $this->modAdmin->tableModules->fetchAll(function (Builder $select) {
+            $select->orderBy('seq', 'asc');
         })->toArray();
 
         $table->setRecords($modules);
@@ -197,10 +197,10 @@ class View extends Common {
         }
 
 
-        $module_sections = $this->modAdmin->tableModulesSections->fetchAll(function (Select $select) use ($module) {
+        $module_sections = $this->modAdmin->tableModulesSections->fetchAll(function (Builder $select) use ($module) {
             $select
-                ->where(['module_id' => $module->id])
-                ->order('seq ASC');
+                ->where('module_id', $module->id)
+                ->orderBy('seq', 'asc');
         })->toArray();
 
         $table->setRecords($module_sections);
@@ -433,7 +433,7 @@ class View extends Common {
             'title'       => $module->title,
             'icon'        => $module->icon,
             'description' => $module->description,
-            'is_active'   => (string)$module->is_active,
+            'is_active'   => (int)$module->is_active,
         ]);
 
         $form->addFields([
@@ -471,9 +471,9 @@ class View extends Common {
             'vendor'           => $module->vendor,
             'version'          => $module->version,
             'description'      => $module->description,
-            'is_active'        => $module->is_active,
-            'is_visible'       => $module->is_visible,
-            'is_visible_index' => $module->is_visible_index,
+            'is_active'        => (int)$module->is_active,
+            'is_visible'       => (int)$module->is_visible,
+            'is_visible_index' => (int)$module->is_visible_index,
         ]);
 
 
@@ -525,7 +525,7 @@ class View extends Common {
         $form->setRecord([
             'title'     => $section?->title,
             'name'      => $section?->name,
-            'is_active' => (string)$section?->is_active,
+            'is_active' => $section ? (int)$section->is_active : 1,
         ]);
 
         $form->addFields([

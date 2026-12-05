@@ -1,7 +1,6 @@
 <?php
 namespace Rowan\Classes;
 use Rowan\Classes\Cli\Migration;
-use Rowan\Classes\Worker;
 use Rowan\Exceptions\DbException;
 use Rowan\Exceptions\Exception;
 
@@ -91,25 +90,17 @@ class Cli extends Common {
      */
     public function getInstalledModules(): string {
 
-        $modules = $this->db->fetchAll("
-            SELECT m.name,
-                   m.title,
-                   m.version,
-                   m.is_visible,
-                   m.is_active
-            FROM core_modules AS m
-            ORDER BY m.seq
-        ");
+        $modules = $this->modAdmin->tableModules->fetchAll()->sortBy('seq');
 
         $modules_result = [];
         if ( ! empty($modules)) {
             foreach ($modules as $module) {
                 $modules_result[] = [
-                    'Name'       => $module['name'],
-                    'Title'      => $module['title'],
-                    'Version'    => $module['version'],
-                    'Is visible' => $module['is_visible_sw'],
-                    'Is active'  => $module['is_active'],
+                    'Name'       => $module->name,
+                    'Title'      => $module->title,
+                    'Version'    => $module->version,
+                    'Is visible' => (int)$module->is_visible,
+                    'Is active'  => (int)$module->is_active,
                 ];
             }
         }

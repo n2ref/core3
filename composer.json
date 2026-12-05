@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "n2ref/rowan",
   "version": "3.0.0",
   "type": "framework",
@@ -24,6 +24,7 @@
   "require": {
     "php": ">=8.5",
     "ext-pdo": "*",
+    "ext-pdo_pgsql": "*",
     "ext-json": "*",
     "ext-zip": "*",
     "ext-mbstring": "*",
@@ -49,13 +50,7 @@
     "illuminate/support": "v13.40.0",
     "illuminate/translation": "v13.40.0",
 
-    "n2ref/coreui-panel": "1.0.x-dev",
-    "n2ref/coreui-table": "dev-main",
-    "n2ref/coreui-form": "1.0.8",
-    "n2ref/coreui-form-field-select2": "dev-main",
-    "n2ref/coreui-info": "v1.0.0",
-    "n2ref/coreui-layout": "1.0.x-dev",
-    "n2ref/coreui-breadcrumb": "v1.0.1",
+    "n2ref/coreui-table": "1.1.0",
 
     "geoip2/geoip2": "v3.3.0",
     "gumlet/php-image-resize": "2.1.3",

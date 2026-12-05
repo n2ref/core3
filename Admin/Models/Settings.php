@@ -82,9 +82,9 @@ class Settings extends Common {
 
         $data['author_modify'] = $this->auth?->getUserLogin();
 
-        $this->modAdmin->tableSettings->insert($data);
+        $setting = $this->modAdmin->tableSettings->create($data);
 
-        return $this->modAdmin->tableSettings->getLastInsertValue();
+        return (int)$setting->getKey();
     }
 
 

@@ -1,9 +1,6 @@
 <?php
 namespace Rowan\Classes;
-use Rowan\Exceptions\DbException;
-use Rowan\Admin;
-
-require_once __DIR__ . '/../Admin/Tables/Modules.php';
+use Rowan\Classes\Db\Adapter;
 
 
 /**
@@ -14,8 +11,8 @@ class Db extends System {
 
     /**
      * @param string $param_name
-     * @return Db\Adapter|Cache|Log|mixed|null
-     * @throws DbException
+     * @return Adapter|Cache|Log|mixed|null
+     * @throws \Rowan\Exceptions\DbException
      */
 	public function __get(string $param_name) {
 
@@ -57,10 +54,10 @@ class Db extends System {
 
     /**
      * @param string $connection_name
-     * @return Db\Adapter
-     * @throws DbException
+     * @return Adapter
+     * @throws \Rowan\Exceptions\DbException
      */
-    protected function initConnection(string $connection_name = 'main'): Db\Adapter {
+    protected function initConnection(string $connection_name = 'main'): Adapter {
 
         $settings = $this->config?->system?->db?->{$connection_name}?->toArray();
 
@@ -69,35 +66,47 @@ class Db extends System {
 
 
     /**
-     * Установка соединения с произвольной базой MySQL
+     * Установка соединения с базой PostgreSQL
      * @param string $database
      * @param string $username
      * @param string $password
      * @param array  $options
-     * @return Db\Adapter
+     * @return Adapter
      */
-    protected function getConnection(string $database, string $username, string $password, array $options = []): Db\Adapter {
+    protected function getNewConnection(string $database, string $username, string $password, array $options = []): Adapter {
 
         $option_params = $options['params'] ?? [];
 
         $config = [
-            'driver'   => $options['adapter'] ?? 'mysql',
+            'driver'   => 'pgsql',
             'database' => $database,
             'username' => $username,
             'password' => $password,
-            'hostname' => $option_params['host'] ?? 'localhost',
-            'port'     => $option_params['port'] ?? 3306,
+            'hostname' => $option_params['host'] ?? $option_params['hostname'] ?? 'localhost',
+            'port'     => $option_params['port'] ?? 5432,
             'charset'  => $option_params['charset'] ?? 'utf8',
         ];
 
-        if ( ! empty($option_params)) {
-            $config = array_merge($config, $option_params);
+        if ( ! empty($option_params['host'])) {
+            $config['host'] = $option_params['host'];
+
+        } elseif ( ! empty($option_params['hostname'])) {
+            $config['host'] = $option_params['hostname'];
         }
 
-        $db = new Db\Adapter($config);
+
+        if ( ! empty($option_params['schema'])) {
+            $config['schema'] = $option_params['schema'];
+        }
+
+        if (isset($option_params['sslmode'])) {
+            $config['sslmode'] = $option_params['sslmode'];
+        }
+
+        $db = new Adapter($config);
 
         if ( ! empty($options['readonly'])) {
-            $this->setReadOnlyMode($db, (string)$config['driver']);
+            $db->query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
         }
 
         return $db;
@@ -105,61 +114,34 @@ class Db extends System {
 
 
     /**
-     * Установка режима "только чтение" для текущей сессии
-     * @param Db\Adapter $db
-     * @param string     $driver
-     * @return void
-     */
-    private function setReadOnlyMode(Db\Adapter $db, string $driver = 'mysql'): void {
-
-        if (str_starts_with($driver, 'pgsql') || str_starts_with($driver, 'postgres')) {
-            $db->query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
-
-        } elseif (str_starts_with($driver, 'mysql') || str_starts_with($driver, 'mariadb')) {
-            $db->query('SET SESSION TRANSACTION READ ONLY');
-        }
-    }
-
-
-    /**
      * @param array $settings
-     * @return Db\Adapter
-     * @throws DbException
+     * @return Adapter
+     * @throws \Rowan\Exceptions\DbException
      */
-    private function setupConnection(array $settings): Db\Adapter {
+    private function setupConnection(array $settings): Adapter {
 
         if (empty($settings['params'])) {
-            throw new DbException($this->_('Не указано название базы данных'));
+            throw new \Rowan\Exceptions\DbException($this->_('Не указано название базы данных'));
         }
         if (empty($settings['params']['database'])) {
-            throw new DbException($this->_('Не указано название базы данных'));
+            throw new \Rowan\Exceptions\DbException($this->_('Не указано название базы данных'));
         }
         if (empty($settings['params']['username'])) {
-            throw new DbException($this->_('Не указано логин для подключения к базе данных'));
+            throw new \Rowan\Exceptions\DbException($this->_('Не указано логин для подключения к базе данных'));
         }
         if ( ! isset($settings['params']['password'])) {
-            throw new DbException($this->_('Не указан пароль для подключения базе данных'));
+            throw new \Rowan\Exceptions\DbException($this->_('Не указан пароль для подключения базе данных'));
         }
 
         $database = $settings['params']['database'];
         $username = $settings['params']['username'];
         $password = $settings['params']['password'];
 
-        $db = $this->getConnection($database, $username, $password, $settings);
+        $db = $this->getNewConnection($database, $username, $password, $settings);
 
         if ($this->config?->system?->timezone) {
-            $db->query("SET time_zone = ?", [$this->config->system->timezone]);
-        }
-
-        if ( ! empty($settings['sql_mode'])) {
-            $db->query("SET SESSION sql_mode = ?", [$settings['sql_mode']]);
-        }
-
-        if ($this->config?->log?->profile?->on &&
-            $this->config?->log?->profile?->mysql
-        ) {
-            $db->query("set profiling = 1");
-            $db->query("set profiling_history_size = 100");
+            $timezone = str_replace("'", "''", (string)$this->config->system->timezone);
+            $db->query("SET TIME ZONE '{$timezone}'");
         }
 
         Registry::set('db', $db);

@@ -1,52 +1,142 @@
-<?php
+﻿<?php
 namespace Rowan\Classes\Db;
-use Rowan\Classes\Config;
-use Rowan\Classes\Db\Files\File;
-use Rowan\Classes\Db\Files\S3;
+use Illuminate\Database\Eloquent\Model;
 use Rowan\Exceptions\Exception;
-use Laminas\Db\Adapter\AdapterInterface;
-use Laminas\Db\Sql\Sql;
-use Laminas\EventManager\EventManagerInterface;
 
 
 /**
- *
+ * Строка файла
+ * @mixin Model
  */
-class RowFile extends Row {
-
+class RowFile extends Model {
 
     /**
-     * @var Config|null
+     * @var bool
      */
-    protected static ?Config $config = null;
+    public $timestamps = false;
 
+    /**
+     * @var bool
+     */
+    protected $guarded = false;
 
     /**
      * @var TableFiles
      */
     protected TableFiles $table_instance;
-    protected array      $table_fields;
+
+    /**
+     * @var array
+     */
+    protected array $table_fields;
+
+    /**
+     * @var array
+     */
+    protected array $binary_fields = [];
 
 
     /**
-     * @param string                $primaryKeyColumn
-     * @param TableFiles            $table
-     * @param AdapterInterface|Sql  $adapterOrSql
-     * @param EventManagerInterface $event_manager
+     * @param TableFiles $table
+     * @param array      $attributes
      */
-    public function __construct($primaryKeyColumn, $table, $adapterOrSql, EventManagerInterface $event_manager) {
-
-        parent::__construct($primaryKeyColumn, $table->getTable(), $adapterOrSql, $event_manager);
+    public function __construct(TableFiles $table, array $attributes = []) {
 
         $this->table_instance = $table;
-        $this->table_fields   = $this->table_instance->getFields();
+        $this->table_fields   = $table->getFields();
+        $this->binary_fields  = [$this->table_fields['thumb'], $this->table_fields['content']];
+
+        $this->setTable($table->getTable());
+
+        parent::__construct($attributes);
+    }
+
+
+    /**
+     * Получение значения атрибута (декодирование bytea/JSON из PostgreSQL)
+     * @param string $key
+     * @return mixed
+     */
+    public function getAttribute($key) {
+
+        $value = parent::getAttribute($key);
+
+        if (is_null($value) || ! is_string($value)) {
+            return $value;
+        }
+
+        if (in_array($key, $this->binary_fields, true)) {
+            return $this->decodeJson($value);
+        }
+
+        if ($key == $this->table_fields['meta'] || $key == $this->table_fields['storage']) {
+            return $this->decodeJson($value);
+        }
+
+        return $value;
+    }
+
+
+    /**
+     * Подготовка значения атрибута к записи в базу
+     * @param string $key
+     * @param mixed  $value
+     * @return mixed
+     */
+    public function setAttribute($key, $value) {
+
+        if (is_null($value)) {
+            return parent::setAttribute($key, $value);
+        }
+
+        if (in_array($key, $this->binary_fields, true)) {
+            $value = $this->encodeBinary($value);
+        }
+
+        return parent::setAttribute($key, $value);
+    }
+
+
+    /**
+     * Кодирование бинарных данных для PostgreSQL (bytea в hex-формате)
+     * @param mixed $value
+     * @return mixed
+     */
+    public function encodeBinary(mixed $value): mixed {
+
+        if (is_array($value) || is_object($value)) {
+            return $value;
+        }
+
+        return '\x' . bin2hex((string)$value);
+    }
+
+
+    /**
+     * Декодирование JSON-поля
+     * @param mixed $value
+     * @return mixed
+     */
+    private function decodeJson(mixed $value): mixed {
+
+        if ( ! is_string($value)) {
+            return $value;
+        }
+
+        if (str_starts_with($value, '\\x')) {
+            $decoded = hex2bin(substr($value, 2));
+
+            return is_string($decoded) ? $decoded : $value;
+        }
+
+        return $value;
     }
 
 
     /**
      * @return TableFiles
      */
-    public function getTable(): TableFiles {
+    public function getTableInstance(): TableFiles {
 
         return $this->table_instance;
     }
@@ -57,7 +147,7 @@ class RowFile extends Row {
      */
     public function getRefId(): int {
 
-        return $this->{$this->table_fields['ref_id']};
+        return (int)$this->{$this->table_fields['ref_id']};
     }
 
 
@@ -133,15 +223,16 @@ class RowFile extends Row {
      */
     public function getMeta(): array {
 
-        if ( ! empty($this->{$this->table_fields['meta']})) {
-            $meta = @json_decode($this->{$this->table_fields['meta']}, true);
+        $meta = $this->{$this->table_fields['meta']};
 
-            return is_array($meta) ? $meta : [];
+        if (empty($meta)) {
+            return [];
         }
 
-        return [];
-    }
+        $meta = is_string($meta) ? @json_decode($meta, true) : $meta;
 
+        return is_array($meta) ? $meta : [];
+    }
 
 
     /**
@@ -149,18 +240,19 @@ class RowFile extends Row {
      */
     public function getStorage(): array {
 
-        if ( ! empty($this->{$this->table_fields['storage']})) {
-            $storage = @json_decode($this->{$this->table_fields['storage']}, true);
+        $storage = $this->{$this->table_fields['storage']};
 
-            if (empty($storage) || ! is_array($storage) || empty($storage['type'])) {
-                return ['type' => 'db'];
-            }
-
-            return $storage;
-
-        } else {
+        if (empty($storage)) {
             return ['type' => 'db'];
         }
+
+        $storage = is_string($storage) ? @json_decode($storage, true) : $storage;
+
+        if (empty($storage) || ! is_array($storage) || empty($storage['type'])) {
+            return ['type' => 'db'];
+        }
+
+        return $storage;
     }
 
 
@@ -174,11 +266,72 @@ class RowFile extends Row {
 
 
     /**
-     * Удаление записи
-     * @return int
+     * Содержимое файла
+     * @return string|null
+     */
+    public function getContent():? string {
+
+        return $this->{$this->table_fields['content']};
+    }
+
+
+    /**
+     * @return void
      * @throws Exception
      */
-    public function delete(): int {
+    public function deleteContent(): void {
+
+        $storage = $this->getStorage();
+
+        if ($storage['type'] == 'file' &&
+            ! empty($storage['path']) &&
+            is_string($storage['path'])
+        ) {
+            Files\File::delete($storage['path']);
+
+        } elseif ($storage['type'] == 's3' &&
+                  ! empty($storage['bucket']) &&
+                  ! empty($storage['key']) &&
+                  is_string($storage['bucket']) &&
+                  is_string($storage['key'])
+        ) {
+            Files\S3::delete($storage['bucket'], $storage['key']);
+        }
+    }
+
+
+    /**
+     * Загрузка содержимого файла из файлового хранилища или S3
+     * @return string|null
+     * @throws Exception
+     */
+    public function fetchContent():? string {
+
+        $storage = $this->getStorage();
+
+        if ($storage['type'] == 'file' && ! empty($storage['path']) && is_string($storage['path'])) {
+            return Files\File::fetch($storage['path']);
+        }
+
+        if ($storage['type'] == 's3' &&
+            ! empty($storage['bucket']) &&
+            ! empty($storage['key']) &&
+            is_string($storage['bucket']) &&
+            is_string($storage['key'])
+        ) {
+            return Files\S3::fetch($storage['bucket'], $storage['key']);
+        }
+
+        return $this->getContent();
+    }
+
+
+    /**
+     * Удаление записи
+     * @return bool|null
+     * @throws \Rowan\Exceptions\Exception
+     */
+    public function delete() {
 
         $storage = $this->getStorage();
 
@@ -192,30 +345,37 @@ class RowFile extends Row {
 
     /**
      * Сохранение записи
-     * @return int
-     * @throws Exception
+     * @param array $options
+     * @return bool
+     * @throws \Rowan\Exceptions\Exception
      */
-    public function save(): int {
+    public function save(array $options = []): bool {
 
         $storage = $this->getStorage();
 
         if ($storage['type'] === 'db') {
-            $md5_content = md5($this->{$this->table_fields['content']});
+            $content = $this->{$this->table_fields['content']};
 
-            if ($md5_content != $this->{$this->table_fields['hash']}) {
-                $this->{$this->table_fields['hash']} = $md5_content;
-                $this->{$this->table_fields['size']} = strlen($this->{$this->table_fields['content']});
+            if ( ! is_null($content)) {
+                $md5_content = md5($content);
+
+                if ($md5_content != $this->{$this->table_fields['hash']}) {
+                    $this->{$this->table_fields['hash']} = $md5_content;
+                    $this->{$this->table_fields['size']} = strlen($content);
+                }
             }
 
         } elseif ( ! empty($this->{$this->table_fields['content']})) {
             switch ($storage['type']) {
                 case 'file':
                     if ( ! empty($storage['path']) && is_string($storage['path'])) {
-                        File::delete($storage['path']);
-                        File::save($this->toArray(), $this->table_instance, $this->{$this->table_fields['content']});
+                        $content = $this->{$this->table_fields['content']};
 
-                        $this->{$this->table_fields['hash']}    = md5($this->{$this->table_fields['content']});
-                        $this->{$this->table_fields['size']}    = strlen($this->{$this->table_fields['content']});
+                        Files\File::delete($storage['path']);
+                        Files\File::save($this->toArray(), $this->table_instance, $content);
+
+                        $this->{$this->table_fields['hash']}    = md5($content);
+                        $this->{$this->table_fields['size']}    = strlen($content);
                         $this->{$this->table_fields['content']} = null;
                     }
                     break;
@@ -224,127 +384,19 @@ class RowFile extends Row {
                     if ( ! empty($storage['bucket']) && ! empty($storage['key']) &&
                          is_string($storage['bucket']) && is_string($storage['key'])
                     ) {
-                        S3::delete($storage['bucket'], $storage['key']);
-                        S3::save($this->toArray(), $this->table_instance, $this->{$this->table_fields['content']});
+                        $content = $this->{$this->table_fields['content']};
 
-                        $this->{$this->table_fields['hash']}    = md5($this->{$this->table_fields['content']});
-                        $this->{$this->table_fields['size']}    = strlen($this->{$this->table_fields['content']});
+                        Files\S3::delete($storage['bucket'], $storage['key']);
+                        Files\S3::save($this->toArray(), $this->table_instance, $content);
+
+                        $this->{$this->table_fields['hash']}    = md5($content);
+                        $this->{$this->table_fields['size']}    = strlen($content);
                         $this->{$this->table_fields['content']} = null;
                     }
                     break;
             }
         }
 
-        return parent::save();
-    }
-
-
-    /**
-     * @return void
-     * @throws Exception
-     */
-    public function deleteContent(): void {
-
-        $storage = $this->getStorage();
-
-        switch ($storage['type']) {
-            case 'db':
-                $this->{$this->table_fields['content']} = null;
-                $this->save();
-                break;
-
-            case 'file':
-                if ( ! empty($storage['path']) && is_string($storage['path'])) {
-                    File::delete($storage['path']);
-                }
-                break;
-
-            case 's3':
-                if ( ! empty($storage['bucket']) && ! empty($storage['key']) &&
-                     is_string($storage['bucket']) && is_string($storage['key'])
-                ) {
-                    S3::delete($storage['bucket'], $storage['key']);
-                }
-                break;
-        }
-    }
-
-
-    /**
-     * @param string $content
-     * @return void
-     * @throws Exception
-     */
-    public function updateContent(string $content): void {
-
-        $storage = $this->getStorage();
-
-        switch ($storage['type']) {
-            case 'db':
-                $this->{$this->table_fields['hash']}    = md5($content);
-                $this->{$this->table_fields['size']}    = strlen($content);
-                $this->{$this->table_fields['content']} = $content;
-                $this->save();
-                break;
-
-            case 'file':
-                if ( ! empty($storage['path']) && is_string($storage['path'])) {
-                    File::delete($storage['path']);
-                    File::save($this->toArray(), $this->table_instance, $content);
-
-                    $this->{$this->table_fields['hash']}    = md5($content);
-                    $this->{$this->table_fields['size']}    = strlen($content);
-                    $this->{$this->table_fields['content']} = null;
-                    $this->save();
-                }
-                break;
-
-            case 's3':
-                if ( ! empty($storage['bucket']) && ! empty($storage['key']) &&
-                     is_string($storage['bucket']) && is_string($storage['key'])
-                ) {
-                    S3::delete($storage['bucket'], $storage['key']);
-                    S3::save($this->toArray(), $this->table_instance, $content);
-
-                    $this->{$this->table_fields['hash']}    = md5($content);
-                    $this->{$this->table_fields['size']}    = strlen($content);
-                    $this->{$this->table_fields['content']} = null;
-                    $this->save();
-                }
-                break;
-        }
-    }
-
-
-    /**
-     * @return string|null
-     * @throws Exception
-     */
-    public function getContent():? string {
-
-        $content = null;
-        $storage = $this->getStorage();
-
-        switch ($storage['type']) {
-            case 'db':
-                $content = $this->{$this->table_fields['content']};
-                break;
-
-            case 'file':
-                if ( ! empty($storage['path']) && is_string($storage['path'])) {
-                    $content = File::fetch($storage['path']);
-                }
-                break;
-
-            case 's3':
-                if ( ! empty($storage['bucket']) && ! empty($storage['key']) &&
-                     is_string($storage['bucket']) && is_string($storage['key'])
-                ) {
-                    $content = S3::fetch($storage['bucket'], $storage['key']);
-                }
-                break;
-        }
-
-        return $content;
+        return parent::save($options);
     }
 }

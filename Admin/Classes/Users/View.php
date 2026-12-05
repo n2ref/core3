@@ -1,17 +1,16 @@
-<?php
+﻿<?php
 namespace Rowan\Admin\Classes\Users;
 use Rowan\Exceptions\Exception;
 use Rowan\Classes\Common;
 use Rowan\Classes\Form;
 use Rowan\Classes\Table;
-use Rowan\Classes\Db\Row;
 use CoreUI\Table\Filter;
 use CoreUI\Table\Search;
 use CoreUI\Table\Column;
 use CoreUI\Table\Control as TableControl;
 use CoreUI\Form\Field;
 use CoreUI\Form\Control;
-use Laminas\Db\RowGateway\AbstractRowGateway;
+use Rowan\Admin\Tables\Users as UsersTable;
 
 
 /**
@@ -81,11 +80,11 @@ class View extends Common {
 
     /**
      * Редактирование пользователя
-     * @param AbstractRowGateway $user
+     * @param UsersTable $user
      * @return array
      * @throws Exception
      */
-    public function getForm(AbstractRowGateway $user): array {
+    public function getForm(UsersTable $user): array {
 
         $form = new Form('admin', 'users');
         $form->setTable($this->modAdmin->tableUsers, $user->id);
@@ -115,8 +114,8 @@ class View extends Common {
             'mname'        => $user->mname,
             'avatar_type'  => $user->avatar_type,
             'avatar'       => $avatar,
-            'is_admin'     => $user->is_admin,
-            'is_active'    => $user->is_active,
+            'is_admin'     => $this->_intBool($user->is_admin),
+            'is_active'    => $this->_intBool($user->is_active),
         ]);
 
         $avatar_types = [
@@ -277,5 +276,16 @@ class View extends Common {
         ]);
 
         return $table->toArray();
+    }
+
+
+    /**
+     * Приведение логического значения из базы к int для формы
+     * @param mixed $value
+     * @return int
+     */
+    private function _intBool($value): int {
+
+        return (int)(bool)$value;
     }
 }

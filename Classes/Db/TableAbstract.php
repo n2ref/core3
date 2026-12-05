@@ -67,11 +67,10 @@ abstract class TableAbstract extends Model {
 
         $result_array = $query->get()->toArray();
 
-
         return array_combine(
             array_column($result_array, $column_key),
             array_column($result_array, $column_value)
-        );
+        ) ?: [];
     }
 
 
@@ -103,7 +102,7 @@ abstract class TableAbstract extends Model {
     public function getRowById(int $id):? self {
 
         $results = $this->newQuery()
-            ->where([$this->primaryKey => $id])
+            ->where($this->primaryKey, $id)
             ->limit(1);
 
         return $results->first();
@@ -113,11 +112,11 @@ abstract class TableAbstract extends Model {
     /**
      * Получение списка строк по одному или нескольким id
      * @param array|int $id
-     * @return ResultSetInterface
+     * @return Collection
      */
-    public function find(array|int $id): ResultSetInterface {
+    public function find(array|int $id): Collection {
 
-        return $this->select([$this->primaryKey => $id]);
+        return $this->newQuery()->whereIn($this->primaryKey, (array)$id)->get();
     }
 
 

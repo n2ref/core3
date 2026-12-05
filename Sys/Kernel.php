@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 namespace Rowan\Sys;
 use Rowan\Classes\Acl;
 use Rowan\Classes\Cli;
@@ -204,50 +204,6 @@ class Kernel extends System {
         return PHP_SAPI === 'cli'
             ? $this->dispatchCli()
             : $this->dispatchHttp();
-    }
-
-
-    /**
-     * @throws \Exception
-     */
-    public function __destruct() {
-
-        if ($this->config?->system?->log?->profile?->on &&
-            $this->config?->system?->log?->profile?->file
-        ) {
-            $sql_queries = $this->db->fetchAll("show profiles");
-            $total_time  = 0;
-            $max_slow    = [];
-
-            if ( ! empty($sql_queries)) {
-                foreach ($sql_queries as $sql_query) {
-
-                    if ( ! empty($sql_query['Duration'])) {
-                        $total_time += $sql_query['Duration'];
-
-                        if (empty($max_slow['Duration']) || $max_slow['Duration'] < $sql_query['Duration']) {
-                            $max_slow = $sql_query;
-                        }
-                    }
-                }
-            }
-
-            $request_method = ! empty($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'none';
-            $query_string   = ! empty($_SERVER['QUERY_STRING']) ? $_SERVER['QUERY_STRING'] : '';
-
-            if ($total_time >= 1 || count($sql_queries) >= 100 || count($sql_queries) == 0) {
-                $function_log = 'warning';
-            } else {
-                $function_log = 'info';
-            }
-
-
-            $profile_file = $this->config->system->log->profile->file;
-
-            $this->log->file($profile_file)->{$function_log}('request', [$request_method, round($total_time, 5), count($sql_queries), $query_string]);
-            $this->log->file($profile_file)->{$function_log}('  | max slow', $max_slow);
-            $this->log->file($profile_file)->{$function_log}('  | queries ', $sql_queries);
-        }
     }
 
 
@@ -751,7 +707,7 @@ class Kernel extends System {
                 // В режиме "только чтение" сессия не создается, sid в токене является id пользователя
                 $user = $admin_controller->tableUsers->getRowById((int)$session_id);
 
-                if (empty($user) || $user->is_active == '0') {
+                if (empty($user) || ! $user->is_active) {
                     return null;
                 }
 
@@ -761,7 +717,7 @@ class Kernel extends System {
             $session = $admin_controller->tableUsersSession->getRowById($session_id);
 
             if (empty($session) ||
-                $session->is_active == '0' ||
+                ! $session->is_active ||
                 $session->date_expired < date('Y-m-d H:i:s')
             ) {
                 return null;
@@ -770,7 +726,7 @@ class Kernel extends System {
 
             $user = $admin_controller->tableUsers->getRowById($session->user_id);
 
-            if (empty($user) && $user->is_active == '0') {
+            if (empty($user) || ! $user->is_active) {
                 return null;
             }
 
